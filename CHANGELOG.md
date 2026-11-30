@@ -87,6 +87,32 @@ registered release since 0.3.0 and includes their changes, listed below.
   `(g_μ, g_V)`; `moment_grad_U` is renamed `moment_grad_V`. Line-search trial
   points with `|V_kk| > 20` return a large finite penalty.
 
+### Fixed
+
+- **Dynamic moment matching** (`dynamic_fit_locationscale`,
+  `dynamic_fit_exponential`, added in 0.3.0):
+  - The homotopy started at a fixed distance `(1 − ε)/ε` in the units of
+    `x`, so problems on a large scale returned wrong parameters with no
+    error (an exponential with mean 480 on `[0, 1000]` was 8× off). The
+    start now moves further out with the problem's scale (100 standard
+    deviations, or 100 means).
+  - `dynamic_fit_exponential` was inaccurate as the mean approaches `b/2`
+    and the rate 0, from cancellation in `B₁₁` and from the integration's
+    absolute error. It now uses a series for small `rate·b` and polishes
+    the endpoint by Newton's method on the exact equation.
+  - `dynamic_fit_locationscale` validates `a < mean < b` and
+    `std² ≤ (b − mean)(mean − a)`, rejects kernels without a finite
+    variance, accounts for a kernel's own mean in the starting point, and
+    warns when the fitted law misses the target (new keyword `rtol`).
+  - `epsilon` must lie in `(0, 1)`, `nsteps` be at least 1, and `save_z`
+    lie on the path; values saved at `save_z` now have the full RK4
+    accuracy instead of that of the nearest grid point.
+  - The docstring now matches the kernels the tests validate (Normal,
+    Laplace, Logistic, and Student-t) and notes that heavy tails need a
+    smaller `epsilon`.
+- **Docs deploy** uses `GITHUB_TOKEN` (deploy keys are disabled for the
+  repository, so the SSH key was refused since June 2026).
+
 ## [0.6.0] — 2026-10-22
 
 ### Changed
