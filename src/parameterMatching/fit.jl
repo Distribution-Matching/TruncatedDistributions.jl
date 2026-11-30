@@ -1,16 +1,16 @@
 """
-    fit_mvnormal(μ̂, Σ̂, a, b; method = :auto, n_threshold = 8, ...)
+    fit_mvnormal(μ̃, Σ̃, a, b; method = :auto, n_threshold = 8, ...)
 
 Find a multivariate-normal `(μ, Σ)` whose box truncation to `[a, b]` has
-mean `μ̂` and covariance `Σ̂`. Returns `(μ, Σ, info)`, where `info` is a
+mean `μ̃` and covariance `Σ̃`. Returns `(μ, Σ, info)`, where `info` is a
 NamedTuple carrying the final loss, wall time, method actually used and
 algorithm-specific traces.
 
 # Notes
 
 The fit first standardises the problem with [`standardise`](@ref): the
-change of variables `z = (x − μ̂) ./ σ̂`, with `σ̂` the target standard
-deviations, maps the box to a box and the target to `(0, R̂)`, with `R̂`
+change of variables `z = (x − μ̃) ./ σ̃`, with `σ̃` the target standard
+deviations, maps the box to a box and the target to `(0, R̃)`, with `R̃`
 the target correlation matrix. It solves that problem and maps the
 fitted `(μ, Σ)` back, so the returned parameters are in the original
 coordinates and are equivariant under shifts and rescalings of the axes.
@@ -22,7 +22,7 @@ correlation scale (off-diagonal). A user start `μ_init`, `Σ_init` is
 given in the original coordinates.
 
 The loss is the averaged Frobenius loss
-`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F` of the standardised
+`L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F` of the standardised
 problem, so the covariance
 weight `gamma` (default 1) is exactly the per-entry weight of the
 covariance relative to the mean, in every dimension: `gamma = 1` weights
@@ -38,7 +38,7 @@ correlations.
 Invalid targets (a mean outside the box, a covariance that is not
 symmetric positive definite, non-finite entries) throw an
 `ArgumentError`. If an axis has no univariate fit, the fit warns and
-starts from `(μ̂, Σ̂)`; if the loss ends above `ftarget`, it warns and
+starts from `(μ̃, Σ̃)`; if the loss ends above `ftarget`, it warns and
 returns its best point.
 
 For a reproducible fit under the (randomised-QMC) `:mvnormalcdf` base
@@ -48,7 +48,7 @@ and the BCD accept/reject path built on them — repeat run to run.
 
 # Methods
 
-* `:auto`  — pick `:lbfgs` for `length(μ̂) ≤ n_threshold` and `:bcd` for
+* `:auto`  — pick `:lbfgs` for `length(μ̃) ≤ n_threshold` and `:bcd` for
             larger problems. The default `n_threshold = 8` reflects the
             crossover where a single full-dimension Kan–Robotti gradient
             call starts to cost minutes.
@@ -63,7 +63,7 @@ and the BCD accept/reject path built on them — repeat run to run.
 
 * `μ_init`, `Σ_init` — starting point for the optimiser. If omitted, the
                       coordinate warm-start is used, or the naive point
-                      `(μ̂, Σ̂)`, with a warning, if some axis has no
+                      `(μ̃, Σ̃)`, with a warning, if some axis has no
                       univariate solution.
 * `ftarget`         — stop when the loss falls below this (default 1e-4);
                       a warning is issued if the fit ends above it.
@@ -98,7 +98,7 @@ full-dimension call.
 `(μ, Σ, info)`. The `info` NamedTuple has at least
 
 * `method`     - symbol actually used
-* `loss`       - final loss `½(1/n)‖μA − μ̂‖² + γ·½(1/n²)‖ΣA − Σ̂‖²_F` of
+* `loss`       - final loss `½(1/n)‖μA − μ̃‖² + γ·½(1/n²)‖ΣA − Σ̃‖²_F` of
                  the standardised problem
 * `standardisation` - the [`Standardisation`](@ref) used; method traces
                  (`res`, `hist`, …) are in its coordinates
@@ -112,15 +112,15 @@ Method-specific entries (`hist`, `picks`, …) are passed through unchanged.
 ```julia
 using TruncatedDistributions
 
-μ̂ = [0.12, -0.12]
-Σ̂ = [0.41 0.05; 0.05 0.41]
+μ̃ = [0.12, -0.12]
+Σ̃ = [0.41 0.05; 0.05 0.41]
 a = [-1.0, -1.5]
 b = [ 1.5,  1.0]
 
-μ, Σ, info = fit_mvnormal(μ̂, Σ̂, a, b)
+μ, Σ, info = fit_mvnormal(μ̃, Σ̃, a, b)
 ```
 """
-function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
+function fit_mvnormal(μ̃::AbstractVector, Σ̃::AbstractMatrix,
                      a::AbstractVector, b::AbstractVector;
                      method::Symbol = :auto,
                      n_threshold::Int = 8,
@@ -139,23 +139,23 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
                      bcd_polish_iterations::Int = 10,
                      gamma::Real = 1.0,
                      seed::Union{Nothing, Integer} = nothing)
-    n = length(μ̂)
-    size(Σ̂) == (n, n) ||
-        throw(DimensionMismatch("Σ̂ must be $(n)×$(n); got $(size(Σ̂))"))
+    n = length(μ̃)
+    size(Σ̃) == (n, n) ||
+        throw(DimensionMismatch("Σ̃ must be $(n)×$(n); got $(size(Σ̃))"))
     length(a) == n == length(b) ||
         throw(DimensionMismatch("a, b must have length $(n)"))
     all(a .< b) ||
         throw(ArgumentError("each a[i] must be strictly less than b[i]"))
-    _check_target(μ̂, Σ̂, a, b)
+    _check_target(μ̃, Σ̃, a, b)
 
     chosen = method === :auto ? (n <= n_threshold ? :lbfgs : :bcd) : method
     chosen in (:lbfgs, :bcd) ||
         throw(ArgumentError("method must be :auto, :lbfgs, or :bcd; got $method"))
 
-    # Solve the standardised problem (target (0, R̂) on the standardised
+    # Solve the standardised problem (target (0, R̃) on the standardised
     # box) and map the solution back at the end; see `standardise`. A user
     # start is mapped to the standardised coordinates too.
-    stdz, μ̂_v, Σ̂_m, a_v, b_v = standardise(μ̂, Σ̂, a, b)
+    stdz, μ̃_v, Σ̃_m, a_v, b_v = standardise(μ̃, Σ̃, a, b)
     μ_init, Σ_init = standardise_params(stdz, μ_init, Σ_init)
 
     # Set the loss weight γ and (optionally) a seeded base-case RNG for the
@@ -168,7 +168,7 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
         from_ws = μ_init === nothing && Σ_init === nothing
         if μ_init === nothing || Σ_init === nothing
             μ_ws, Σ_ws = _warm_start_or_naive(
-                () -> warm_start_diagonal(μ̂_v, Σ̂_m, a_v, b_v), μ̂_v, Σ̂_m)
+                () -> warm_start_diagonal(μ̃_v, Σ̃_m, a_v, b_v), μ̃_v, Σ̃_m)
             μ_init === nothing && (μ_init = μ_ws)
             Σ_init === nothing && (Σ_init = Σ_ws)
         end
@@ -176,12 +176,12 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
         Σ0 = Matrix{Float64}(Σ_init)
         if from_ws && !_has_mass(μ0, Σ0, a_v, b_v)
             @warn "The warm start puts (numerically) no mass on the box; starting from the naive point instead."
-            μ0, Σ0 = copy(μ̂_v), copy(Σ̂_m)
+            μ0, Σ0 = copy(μ̃_v), copy(Σ̃_m)
         end
         _has_mass(μ0, Σ0, a_v, b_v) || _throw_no_mass()
 
         if chosen === :lbfgs
-            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_lbfgs(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
+            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_lbfgs(μ̃_v, Σ̃_m, a_v, b_v, μ0, Σ0;
                                        ftarget = ftarget,
                                        time_limit = time_limit,
                                        iterations = iterations === nothing ? 50 : iterations,
@@ -191,7 +191,7 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
             # QMC (seed + 1) so both are reproducible and uncorrelated.
             bcd_rng = seed === nothing ? Random.default_rng() :
                       MersenneTwister(seed + 1)
-            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_bcd(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
+            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_bcd(μ̃_v, Σ̃_m, a_v, b_v, μ0, Σ0;
                                      ftarget = ftarget,
                                      iterations = iterations === nothing ? 30 : iterations,
                                      verbose = verbose,
@@ -214,14 +214,14 @@ end
 # A target is a mean and covariance of some law on the box: the mean lies
 # strictly inside it and the covariance is symmetric positive definite.
 # Anything else is not a target (and would make the naive start invalid).
-function _check_target(μ̂, Σ̂, a, b)
-    all(isfinite, μ̂) && all(isfinite, Σ̂) ||
+function _check_target(μ̃, Σ̃, a, b)
+    all(isfinite, μ̃) && all(isfinite, Σ̃) ||
         throw(ArgumentError("the target mean and covariance must be finite"))
-    all(a .< μ̂ .< b) || throw(ArgumentError(
-        "the target mean must lie strictly inside the box [a, b]; got μ̂ = $(μ̂)"))
-    issymmetric(Σ̂) || isapprox(Σ̂, Σ̂'; rtol = 1e-10) || throw(ArgumentError(
+    all(a .< μ̃ .< b) || throw(ArgumentError(
+        "the target mean must lie strictly inside the box [a, b]; got μ̃ = $(μ̃)"))
+    issymmetric(Σ̃) || isapprox(Σ̃, Σ̃'; rtol = 1e-10) || throw(ArgumentError(
         "the target covariance must be symmetric"))
-    isposdef(Symmetric(Matrix{Float64}(Σ̂))) || throw(ArgumentError(
+    isposdef(Symmetric(Matrix{Float64}(Σ̃))) || throw(ArgumentError(
         "the target covariance must be positive definite"))
     return nothing
 end
@@ -267,13 +267,13 @@ end
 
 # Joint LBFGS on the packed (μ, V) parameter vector (V: U with the log of its diagonal) with the explicit
 # true-loss gradient. Equivalent to the "EXP-KR-MVN+WS" path in the paper.
-function _fit_mvnormal_lbfgs(μ̂::Vector{Float64}, Σ̂::Matrix{Float64},
+function _fit_mvnormal_lbfgs(μ̃::Vector{Float64}, Σ̃::Matrix{Float64},
                              a::Vector{Float64}, b::Vector{Float64},
                              μ0::Vector{Float64}, Σ0::Matrix{Float64};
                              ftarget::Float64, time_limit::Float64,
                              iterations::Int, verbose::Bool)
     p0 = make_param_vec_from_μ_Σ(μ0, Σ0)
-    fg!(F, G, p) = vector_fg_true_loss(F, G, p, a, b, μ̂, Σ̂)
+    fg!(F, G, p) = vector_fg_true_loss(F, G, p, a, b, μ̃, Σ̃)
     opts = Optim.Options(show_trace = verbose,
                          iterations = iterations,
                          time_limit = time_limit,
@@ -289,7 +289,7 @@ function _fit_mvnormal_lbfgs(μ̂::Vector{Float64}, Σ̂::Matrix{Float64},
     return μ_fit, Symmetric(Σ_fit), info
 end
 
-function _fit_mvnormal_bcd(μ̂::Vector{Float64}, Σ̂::Matrix{Float64},
+function _fit_mvnormal_bcd(μ̃::Vector{Float64}, Σ̃::Matrix{Float64},
                            a::Vector{Float64}, b::Vector{Float64},
                            μ0::Vector{Float64}, Σ0::Matrix{Float64};
                            ftarget::Float64,
@@ -313,7 +313,7 @@ function _fit_mvnormal_bcd(μ̂::Vector{Float64}, Σ̂::Matrix{Float64},
     # proxy that never requires a full-dimension call.
     t = @elapsed begin
         μ_fit, Σ_fit, hist, picks = block_coord_descent(
-            μ̂, Σ̂, a, b;
+            μ̃, Σ̃, a, b;
             μ_init = μ0, Σ_init = Σ0,
             block_sizes = block_sizes,
             max_iters = iterations,
@@ -338,10 +338,10 @@ function _fit_mvnormal_bcd(μ̂::Vector{Float64}, Σ̂::Matrix{Float64},
     if polish
         t_polish = @elapsed begin
             loss_full_before_polish = _full_moment_loss(μ_fit, Σ_fit,
-                                                        a, b, μ̂, Σ̂)
+                                                        a, b, μ̃, Σ̃)
             if loss_full_before_polish >= ftarget
                 μ_fit, Σ_fit_sym, info_polish =
-                    _fit_mvnormal_lbfgs(μ̂, Σ̂, a, b,
+                    _fit_mvnormal_lbfgs(μ̃, Σ̃, a, b,
                                         μ_fit, Matrix(Σ_fit);
                                         ftarget = ftarget,
                                         time_limit = time_limit,

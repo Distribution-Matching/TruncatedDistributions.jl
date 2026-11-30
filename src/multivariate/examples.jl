@@ -42,8 +42,8 @@ end
     a::AbstractVector{Float64}
     b::AbstractVector{Float64}
     tp::Float64
-    μ̂::AbstractVector{Float64}
-    Σ̂::AbstractMatrix{Float64}
+    μ̃::AbstractVector{Float64}
+    Σ̃::AbstractMatrix{Float64}
     arb_moment_to_check_index::Union{Nothing,Tuple{Vararg{Int}}} = nothing
     arb_moment_to_check_value::Union{Nothing, Float64} = nothing
 end
@@ -66,8 +66,8 @@ normal_examples[2] = [
                     a = [-2.3,-20.],
                     b = [4.,12.3],
                     tp = 0.8551938607791414,
-                    μ̂ = [2.126229598541412, 3.5930224468784577],
-                    Σ̂ = [1.0 0; 0 1.0],
+                    μ̃ = [2.126229598541412, 3.5930224468784577],
+                    Σ̃ = [1.0 0; 0 1.0],
                     arb_moment_to_check_index = (3, 5),
                     arb_moment_to_check_value = 58529.1327440061),
     NormalExample(  μ = [2.5, 3.5],
@@ -76,8 +76,8 @@ normal_examples[2] = [
                     a = [-5.4,-20.],
                     b = [2.4,6.3],
                     tp = 0.43660920327458974,
-                    μ̂ = [0.9734400003512856, 2.886032492774952],
-                    Σ̂ = [1.0 0; 0 1.0],
+                    μ̃ = [0.9734400003512856, 2.886032492774952],
+                    Σ̃ = [1.0 0; 0 1.0],
                     arb_moment_to_check_index = (0, 3),
                     arb_moment_to_check_value = 52.44849808917711),
     # Manjunath & Wilhelm (2021), "Moments Calculation for the Doubly Truncated Multivariate
@@ -91,8 +91,8 @@ normal_examples[2] = [
                     a = [-1.0, -Inf],
                     b = [ 0.5,   1.0],
                     tp = 0.398482903122761,
-                    μ̂ = [-0.15163426285883586, -0.3881151019108365],
-                    Σ̂ = [0.16304394651960308 0.1613370775178306;
+                    μ̃ = [-0.15163426285883586, -0.3881151019108365],
+                    Σ̃ = [0.16304394651960308 0.1613370775178306;
                          0.1613370775178306  0.6062505412608046]),
     # Fully-bounded 2D example: all four box sides are within ~1.5σ of the mean,
     # so each side meaningfully shapes the truncated distribution.
@@ -102,8 +102,8 @@ normal_examples[2] = [
                     a = [-1.0, -1.5],
                     b = [ 1.5,  1.0],
                     tp = 0.6046944921624118,
-                    μ̂ = [ 0.12213214335225087, -0.12213214335225087],
-                    Σ̂ = [0.4081962800466608  0.05396791660268199;
+                    μ̃ = [ 0.12213214335225087, -0.12213214335225087],
+                    Σ̃ = [0.4081962800466608  0.05396791660268199;
                          0.05396791660268199 0.40819628004683206]),
     # Wilhelm & Manjunath (2010), "tmvtnorm: A package for the truncated
     # multivariate normal distribution", The R Journal 2(1), running example.
@@ -114,8 +114,8 @@ normal_examples[2] = [
                     a = [-1.0, -Inf],
                     b = [ 0.5,  4.0],
                     tp = NaN,
-                    μ̂  = zeros(2),
-                    Σ̂  = zeros(2, 2))
+                    μ̃  = zeros(2),
+                    Σ̃  = zeros(2, 2))
 ]
 normal_examples[3] = [
     NormalExample(  μ = [3.5,2,3.5],
@@ -125,8 +125,8 @@ normal_examples[3] = [
                     a = [-4. ,-3 ,-1],
                     b = [7.5 ,6.5 , 6.5],
                     tp = 0.2771862142891479,
-                    μ̂ = [3.1593375223480122, 1.8453845525318782, 3.3023816830081723],
-                    Σ̂ =  [5.28031    0.719954  -0.0155715 ; 0.719954   2.8325     1.38021 ;-0.0155715  1.38021    2.71015],
+                    μ̃ = [3.1593375223480122, 1.8453845525318782, 3.3023816830081723],
+                    Σ̃ =  [5.28031    0.719954  -0.0155715 ; 0.719954   2.8325     1.38021 ;-0.0155715  1.38021    2.71015],
                     arb_moment_to_check_index = (1, 1, 1),
                     arb_moment_to_check_value = 11.740894033054031),
     # Semi-infinite 3D analogue of the Manjunath–Wilhelm 2D example: the
@@ -140,8 +140,8 @@ normal_examples[3] = [
                     a = [-1.0, -1.0, -Inf],
                     b = [ 1.5,  1.5,  1.0],
                     tp = NaN,
-                    μ̂  = zeros(3),
-                    Σ̂  = zeros(3, 3)),
+                    μ̃  = zeros(3),
+                    Σ̃  = zeros(3, 3)),
     # Genz & Bretz (2009), Computation of Multivariate Normal and t
     # Probabilities, §1.3.1 (Φ3ex). Trivariate centred normal, upper-tailed
     # semi-infinite truncation. The reported true probability is
@@ -153,8 +153,8 @@ normal_examples[3] = [
                     a = [-Inf, -Inf, -Inf],
                     b = [ 1.0,  4.0,  2.0],
                     tp = 0.827984897456834,
-                    μ̂  = zeros(3),
-                    Σ̂  = zeros(3, 3)),
+                    μ̃  = zeros(3),
+                    Σ̃  = zeros(3, 3)),
     # Manjunath & Wilhelm (2021), Example 2: only x1 truncated, x2 and x3
     # unbounded. Published: μ* = (-0.210, -0.229, 0),
     # Σ* = [0.174 0.190 0; 0.190 0.898 -0.8; 0 -0.8 3.0].
@@ -165,8 +165,8 @@ normal_examples[3] = [
                     a = [-1.0, -Inf, -Inf],
                     b = [ 0.5,  Inf,  Inf],
                     tp = NaN,
-                    μ̂  = zeros(3),
-                    Σ̂  = zeros(3, 3)),
+                    μ̃  = zeros(3),
+                    Σ̃  = zeros(3, 3)),
     # The running example of the documentation of the R package MomTrunc
     # (Galarza et al.), e.g. ?meanvarTMD: a fully bounded trivariate box.
     NormalExample(  μ = [0.1, 0.2, 0.3],
@@ -176,8 +176,8 @@ normal_examples[3] = [
                     a = [-0.8, -0.7, -0.6],
                     b = [ 0.5,  0.6,  0.7],
                     tp = NaN,
-                    μ̂  = zeros(3),
-                    Σ̂  = zeros(3, 3))
+                    μ̃  = zeros(3),
+                    Σ̃  = zeros(3, 3))
 ]
 normal_examples[4] = [
     NormalExample(  μ = [3.5,2,3.5,3.5],
@@ -188,8 +188,8 @@ normal_examples[4] = [
                     a = [-8.0 ,-10, -4 ,-20],
                     b = [6.0 ,15. ,13, 10],
                     tp = 0.2806670136910537,
-                    μ̂ = [2.2496049084043497, 0.7606400499117575, 1.6967554685821928, 3.321372131126033],
-                    Σ̂ = [1.0 0 0 0 ; 0 1.0 0 0; 0 0 1.0 0; 0 0 0 1.0],
+                    μ̃ = [2.2496049084043497, 0.7606400499117575, 1.6967554685821928, 3.321372131126033],
+                    Σ̃ = [1.0 0 0 0 ; 0 1.0 0 0; 0 0 1.0 0; 0 0 0 1.0],
                     arb_moment_to_check_index = (2, 2, 2, 3),
                     arb_moment_to_check_value = 10550.695322644422)
 ]
@@ -198,7 +198,7 @@ normal_examples[4] = [
 # heavily-truncated box per dimension. μ = 0; Σ has unit diagonal and a
 # tridiagonal correlation band (Σ_{ij} = 0.3 for |i-j| = 1) so the
 # distribution is correlated but trivially positive-definite. Targets
-# `tp`, `μ̂`, `Σ̂` are placeholders — the benchmark computes the true
+# `tp`, `μ̃`, `Σ̃` are placeholders — the benchmark computes the true
 # targets from each example's distribution and discards these fields.
 # --------------------------------------------------------------------------
 
@@ -224,7 +224,7 @@ end
 function _make_high_n_examples(n::Int)
     μ  = zeros(n)
     Σ  = _tridiag_corr(n)
-    placeholders = (tp = NaN, μ̂ = zeros(n), Σ̂ = zeros(n, n))
+    placeholders = (tp = NaN, μ̃ = zeros(n), Σ̃ = zeros(n, n))
     return [
         NormalExample(n = n, μ = μ, Σ = Σ,
                       a = fill(-2.0, n), b = fill(2.0, n);
@@ -257,7 +257,7 @@ const _genz_phi5 = NormalExample(n = 5, μ = zeros(5),
     Σ = _staircase_cov(5),
     a = [-5.0, -4.0, -3.0, -2.0, -1.0],
     b = [ 6.0,  5.0,  4.0,  3.0,  2.0],
-    tp = 0.4741284, μ̂ = zeros(5), Σ̂ = zeros(5, 5))
+    tp = 0.4741284, μ̃ = zeros(5), Σ̃ = zeros(5, 5))
 
 # Genz & Bretz (2009), §1.3.3: Φ8ex. Octavariate analogue with the
 # same staircase covariance; the same bound-order convention applies,
@@ -267,7 +267,7 @@ const _genz_phi8 = NormalExample(n = 8, μ = zeros(8),
     Σ = _staircase_cov(8),
     a = collect(-8.0:1.0:-1.0),
     b = collect( 9.0:-1.0: 2.0),
-    tp = 0.32395, μ̂ = zeros(8), Σ̂ = zeros(8, 8))
+    tp = 0.32395, μ̃ = zeros(8), Σ̃ = zeros(8, 8))
 
 # Manjunath & Wilhelm (2021), Example 3: the mathematics-marks example
 # (Whittaker 1990), given by its precision matrix Ω; (W, V, X) truncated to
@@ -282,7 +282,7 @@ const _mw_example3 = let Ω = [1.0  0.2  0.3 0.0 0.0;
     NormalExample(n = 5, μ = zeros(5), Σ = (Σ + Σ') / 2,
                   a = [-2.0, -1.0, 0.0, -Inf, -Inf],
                   b = [ 1.0,  1.0, 1.0,  Inf,  Inf],
-                  tp = NaN, μ̂ = zeros(5), Σ̂ = zeros(5, 5))
+                  tp = NaN, μ̃ = zeros(5), Σ̃ = zeros(5, 5))
 end
 normal_examples[5]  = vcat(_make_high_n_examples(5), [_genz_phi5, _mw_example3])
 normal_examples[6]  = _make_high_n_examples(6)

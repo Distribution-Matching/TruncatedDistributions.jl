@@ -1,29 +1,29 @@
 # Moment matching
 
-Given target moments ``(\hat\mu, \hat\Sigma)`` and box bounds ``[a, b]``,
+Given target moments ``(\tilde\mu, \tilde\Sigma)`` and box bounds ``[a, b]``,
 find an underlying ``(\mu, \Sigma)`` whose box-truncation to ``[a, b]``
 reproduces the targets.
 
 ```julia
 using TruncatedDistributions
 
-μ̂ = [0.12, -0.12]
-Σ̂ = [0.41 0.05; 0.05 0.41]
+μ̃ = [0.12, -0.12]
+Σ̃ = [0.41 0.05; 0.05 0.41]
 a = [-1.0, -1.5]
 b = [ 1.5,  1.0]
 
-d = fit(TruncatedMvNormal, μ̂, Σ̂, a, b)   # the fitted distribution
-mean(d), cov(d)                          # ≈ (μ̂, Σ̂)
+d = fit(TruncatedMvNormal, μ̃, Σ̃, a, b)   # the fitted distribution
+mean(d), cov(d)                          # ≈ (μ̃, Σ̃)
 
 # Same fit, returning the parameters and diagnostics:
-μ_fit, Σ_fit, info = fit_mvnormal(μ̂, Σ̂, a, b)
+μ_fit, Σ_fit, info = fit_mvnormal(μ̃, Σ̃, a, b)
 @show info.method   # :lbfgs at this size; :bcd for n ≥ 9
 @show info.loss     # the loss below, on the standardised problem
 @show info.time
 ```
 
 The loss is the averaged Frobenius loss
-``L = \tfrac12 \cdot \tfrac1n \|\mu_A - \hat\mu\|^2 + \gamma \cdot \tfrac12 \cdot \tfrac1{n^2} \|\Sigma_A - \hat\Sigma\|_F^2``:
+``L = \tfrac12 \cdot \tfrac1n \|\mu_A - \tilde\mu\|^2 + \gamma \cdot \tfrac12 \cdot \tfrac1{n^2} \|\Sigma_A - \tilde\Sigma\|_F^2``:
 half the mean squared mean-residual entry plus ``\gamma`` times half the
 mean squared covariance-residual entry. The weight ``\gamma`` (keyword
 `gamma`, default ``1``) is exactly the per-entry weight of the
@@ -34,9 +34,9 @@ the mean five times as heavily. ``L <`` `ftarget` bounds the RMS mean error by
 ``\sqrt{2\,\mathrm{ftarget}/\gamma}``. See
 [`set_loss_gamma!`](@ref).
 
-**Standardisation.** The fits first standardise the problem. With `σ̂` the
-target standard deviations, the change of variables `z = (x − μ̂) ./ σ̂`
-maps the box to a box and the target to `(0, R̂)`, with `R̂` the target
+**Standardisation.** The fits first standardise the problem. With `σ̃` the
+target standard deviations, the change of variables `z = (x − μ̃) ./ σ̃`
+maps the box to a box and the target to `(0, R̃)`, with `R̃` the target
 correlation matrix. The fit solves that problem and maps the fitted
 `(μ, Σ)` back, so the result is in the original coordinates. The solution
 does not depend on this, but the loss does: `info.loss` and `ftarget` refer
@@ -74,9 +74,9 @@ correcting joint correlation structure.
 Force a particular method:
 
 ```julia
-fit_mvnormal(μ̂, Σ̂, a, b; method = :lbfgs)
-fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd)
-fit_mvnormal(μ̂, Σ̂, a, b; method = :auto)   # default — picks by dimension
+fit_mvnormal(μ̃, Σ̃, a, b; method = :lbfgs)
+fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd)
+fit_mvnormal(μ̃, Σ̃, a, b; method = :auto)   # default — picks by dimension
 ```
 
 ## Useful keyword arguments
@@ -99,13 +99,13 @@ small `n`), and `bcd_polish` (default `false`).
 
 ## Targets that cannot be matched
 
-Not every target `(μ̂, Σ̂)` is the truncated mean and covariance of some
+Not every target `(μ̃, Σ̃)` is the truncated mean and covariance of some
 normal (or Student-t) law on the box, and no general criterion is known that
 decides this in advance. The fit therefore checks what it can and otherwise
 fails in a predictable way:
 
 1. **Inputs incompatible with the box** throw an `ArgumentError`: a mean
-   with some `μ̂ᵢ` outside `(aᵢ, bᵢ)`, a `Σ̂` that is not symmetric positive
+   with some `μ̃ᵢ` outside `(aᵢ, bᵢ)`, a `Σ̃` that is not symmetric positive
    definite, non-finite entries, `aᵢ ≥ bᵢ`, mismatched dimensions, and for
    the t `ν ≤ 0`, or `ν ≤ 2` on an unbounded box. A user-supplied start
    (`μ_init`, `Σ_init`) at which the box carries numerically no mass is
@@ -113,8 +113,8 @@ fails in a predictable way:
 2. **An axis with no univariate fit.** The warm start solves each axis by
    `DistributionsFactories.truncated_locscale_params`, which throws
    `InfeasibleMomentsError` (re-exported) when no univariate law on
-   `[aᵢ, bᵢ]` has mean `μ̂ᵢ` and variance `Σ̂ᵢᵢ`. The fit catches it, warns,
-   and starts from the naive point `(μ̂, Σ̂)` instead. This suggests, but
+   `[aᵢ, bᵢ]` has mean `μ̃ᵢ` and variance `Σ̃ᵢᵢ`. The fit catches it, warns,
+   and starts from the naive point `(μ̃, Σ̃)` instead. This suggests, but
    does not prove, that the target is unattainable.
 3. **Loss target not reached.** If L-BFGS ends above `ftarget` (a positive
    minimum, a local minimum, or an iteration or time cap), the fit warns
@@ -131,10 +131,10 @@ fails in a predictable way:
 ## Lower-level building blocks
 
 ```julia
-warm_start_diagonal(μ̂, Σ̂, a, b)   # per-axis univariate warm start; may throw InfeasibleMomentsError
-block_coord_descent(μ̂, Σ̂, a, b)   # underlying BCD (experimental); returns (μ, Σ, hist, picks)
-moment_loss(d, μ̂, Σ̂)              # scalar loss read off the cached moments
-standardise(μ̂, Σ̂, a, b)           # (s, μ̂₀ = 0, R̂, a₀, b₀): the problem the fits solve
+warm_start_diagonal(μ̃, Σ̃, a, b)   # per-axis univariate warm start; may throw InfeasibleMomentsError
+block_coord_descent(μ̃, Σ̃, a, b)   # underlying BCD (experimental); returns (μ, Σ, hist, picks)
+moment_loss(d, μ̃, Σ̃)              # scalar loss read off the cached moments
+standardise(μ̃, Σ̃, a, b)           # (s, μ̃ᶻ = 0, R̃, aᶻ, bᶻ): the problem the fits solve
 standardise_params(s, μ, Σ)       # map (μ, Σ) to the standardised coordinates; unstandardise_params inverts
 ```
 
@@ -144,8 +144,8 @@ For the Student-t with fixed degrees of freedom `ν`, [`fit_mvt`](@ref)
 solves the same problem for the location `μ` and scale matrix `Σ`:
 
 ```julia
-d = fit(TruncatedMvT, 5.0, μ̂, Σ̂, a, b)
-μ_fit, Σ_fit, info = fit_mvt(5.0, μ̂, Σ̂, a, b)   # with diagnostics
+d = fit(TruncatedMvT, 5.0, μ̃, Σ̃, a, b)
+μ_fit, Σ_fit, info = fit_mvt(5.0, μ̃, Σ̃, a, b)   # with diagnostics
 ```
 
 It runs warm-started joint LBFGS ([`warm_start_diagonal_t`](@ref) for the

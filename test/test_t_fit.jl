@@ -27,16 +27,16 @@ import TruncatedDistributions: make_param_vec_from_μ_Σ
                 (2.5, [0.1, 0.0], [0.9 -0.2; -0.2 1.1], [-1.0, -1.0], [1.0, 1.2]),
                 (7.0, [0.1, 0.0, -0.2], [1.0 0.3 0.1; 0.3 1.0 0.2; 0.1 0.2 0.9],
                  [-1.0, -1.5, -1.2], [1.5, 1.0, 1.3]))
-            μ̂ = μ .+ 0.1
-            Σ̂ = 0.6 .* Σ
+            μ̃ = μ .+ 0.1
+            Σ̃ = 0.6 .* Σ
             p = make_param_vec_from_μ_Σ(μ .- 0.05, 1.1 .* Σ)
             G = similar(p)
-            vector_fg_true_loss_t(nothing, G, p, ν, a, b, μ̂, Σ̂)
+            vector_fg_true_loss_t(nothing, G, p, ν, a, b, μ̃, Σ̃)
             h = 1e-5
             Gfd = map(eachindex(p)) do k
                 e = zeros(length(p)); e[k] = h
-                (vector_moment_loss_t(p .+ e, ν, a, b, μ̂, Σ̂) -
-                 vector_moment_loss_t(p .- e, ν, a, b, μ̂, Σ̂)) / (2h)
+                (vector_moment_loss_t(p .+ e, ν, a, b, μ̃, Σ̃) -
+                 vector_moment_loss_t(p .- e, ν, a, b, μ̃, Σ̃)) / (2h)
             end
             @test norm(G - Gfd) / norm(Gfd) < 1e-5
         end
@@ -55,8 +55,8 @@ import TruncatedDistributions: make_param_vec_from_μ_Σ
                 ("semi-infinite", 6.0, [-1.0, -1.5], [1.5, Inf]))
             μ★, Σ★ = [0.3, -0.2], [1.0 0.4; 0.4 1.3]
             d = TruncatedMvT(ν, μ★, Σ★, a, b; max_moment_levels = 2)
-            μ̂, Σ̂ = mean(d), Matrix(cov(d))
-            μ, Σ, info = fit_mvt(ν, μ̂, Σ̂, a, b; gamma = 1.0, ftarget = 1e-12,
+            μ̃, Σ̃ = mean(d), Matrix(cov(d))
+            μ, Σ, info = fit_mvt(ν, μ̃, Σ̃, a, b; gamma = 1.0, ftarget = 1e-12,
                                  iterations = 200)
             @test info.loss < 1e-10
             @test μ ≈ μ★ atol = 1e-3
@@ -65,16 +65,16 @@ import TruncatedDistributions: make_param_vec_from_μ_Σ
 
         @testset "warm start matches each axis in isolation" begin
             ν, a, b = 5.0, [-1.0, -1.5], [1.5, Inf]
-            μ̂, Σ̂ = [0.1, 0.2], [0.4 0.1; 0.1 0.9]
-            μ0, Σ0 = warm_start_diagonal_t(ν, μ̂, Σ̂, a, b)
+            μ̃, Σ̃ = [0.1, 0.2], [0.4 0.1; 0.1 0.9]
+            μ0, Σ0 = warm_start_diagonal_t(ν, μ̃, Σ̃, a, b)
             for i in 1:2
                 d = TruncatedMvT(ν, [μ0[i]], fill(Σ0[i, i], 1, 1), [a[i]], [b[i]];
                                  max_moment_levels = 2)
-                @test mean(d)[1] ≈ μ̂[i] atol = 1e-4
-                @test cov(d)[1, 1] ≈ Σ̂[i, i] atol = 1e-4
+                @test mean(d)[1] ≈ μ̃[i] atol = 1e-4
+                @test cov(d)[1, 1] ≈ Σ̃[i, i] atol = 1e-4
             end
-            # correlation structure of Σ̂ is preserved exactly
-            @test Σ0[1, 2] / sqrt(Σ0[1, 1] * Σ0[2, 2]) ≈ Σ̂[1, 2] / sqrt(Σ̂[1, 1] * Σ̂[2, 2])
+            # correlation structure of Σ̃ is preserved exactly
+            @test Σ0[1, 2] / sqrt(Σ0[1, 1] * Σ0[2, 2]) ≈ Σ̃[1, 2] / sqrt(Σ̃[1, 1] * Σ̃[2, 2])
         end
 
         @testset "argument checks" begin

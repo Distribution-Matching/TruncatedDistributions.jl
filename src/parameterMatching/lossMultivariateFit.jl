@@ -1,7 +1,7 @@
 # Helpers shared across the moment-matching pipeline:
 #
 #   * `moment_loss`      - the scalar averaged loss
-#                          L(μ, Σ) = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F,
+#                          L(μ, Σ) = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F,
 #                          read directly off the cached Kan–Robotti primitive
 #                          moments of `dist`.
 #   * `vector_moment_loss` - the same loss as a function of the packed (μ,V)
@@ -19,7 +19,7 @@
 # Covariance-term weight in the moment-matching loss. The loss is the
 # averaged Frobenius loss
 #
-#   L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F,
+#   L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F,
 #
 # i.e. half the mean squared mean-residual entry plus γ times half the
 # mean squared covariance-residual entry (over all n² entries). γ is
@@ -34,7 +34,7 @@ const _LOSS_GAMMA = Ref{Float64}(1.0)
     set_loss_gamma!(γ::Real)
 
 Set the covariance-term weight parameter γ of the averaged moment-matching
-loss `L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F`. γ is the per-entry
+loss `L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F`. γ is the per-entry
 weight of the covariance relative to the mean: γ = 1 (the default) weights
 them equally; γ < 1 favours the mean; γ > 1 favours the covariance.
 Returns the previous value.
@@ -49,7 +49,7 @@ Return the current covariance-term weight parameter γ. See
 """
 get_loss_gamma() = _LOSS_GAMMA[]
 
-# Weights applied to ½‖μA − μ̂‖² and ½‖ΣA − Σ̂‖²_F for a `dim`-dimensional
+# Weights applied to ½‖μA − μ̃‖² and ½‖ΣA − Σ̃‖²_F for a `dim`-dimensional
 # problem: 1/dim (average over the dim mean entries) and γ/dim² (average
 # over the dim² covariance entries). BCD sub-blocks of size k thus use the
 # k-dimensional averages automatically, the full problem uses n.
@@ -57,10 +57,10 @@ _mean_weight(dim::Int) = 1.0 / dim
 _cov_weight(dim::Int)  = _LOSS_GAMMA[] / dim^2
 
 """
-    moment_loss(d::RecursiveMomentsBoxTruncatedMvNormal, μ̂, Σ̂)
+    moment_loss(d::RecursiveMomentsBoxTruncatedMvNormal, μ̃, Σ̃)
 
 Scalar averaged moment-matching loss
-`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F`, with the covariance
+`L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F`, with the covariance
 weight γ from [`get_loss_gamma`](@ref) (default 1),
 evaluated against the cached primitive moments of `d` (so much cheaper
 than going through `mean(d)` / `cov(d)`, which would re-integrate).
@@ -72,8 +72,8 @@ the standardised problem of [`standardise`](@ref); to reproduce their
 `info.loss`, pass the standardised `d`, target and box.
 """
 function moment_loss(dist::RecursiveMomentsBoxTruncatedMvNormal,
-                     μ̂::AbstractVector{Float64},
-                     Σ̂::AbstractMatrix{Float64})
+                     μ̃::AbstractVector{Float64},
+                     Σ̃::AbstractMatrix{Float64})
     # Use the cached Kan–Robotti primitive moments directly. Calling
     # mean(dist) / cov(dist) instead would re-integrate via HCubature, which
     # at n=3 alone dominated ~96% of runtime and 1.4 GiB per call.
@@ -89,13 +89,13 @@ function moment_loss(dist::RecursiveMomentsBoxTruncatedMvNormal,
     m2 = [raw_moment_from_indices(dist, [i, j]) for i in 1:n, j in 1:n]
     μA = m1 ./ m0
     ΣA = m2 ./ m0 .- μA * μA'
-    L = 0.5 * (_mean_weight(n) * sum(abs2, μA .- μ̂) +
-               _cov_weight(n)  * sum(abs2, ΣA .- Σ̂))
+    L = 0.5 * (_mean_weight(n) * sum(abs2, μA .- μ̃) +
+               _cov_weight(n)  * sum(abs2, ΣA .- Σ̃))
     return isfinite(L) ? L : _LOSS_PENALTY
 end
 
 """
-    vector_moment_loss(param_vec, a, b, μ̂, Σ̂)
+    vector_moment_loss(param_vec, a, b, μ̃, Σ̃)
 
 The moment-matching loss as a function of the packed `(μ, V)` parameter
 vector. Useful for finite-difference cross-checks and for callers that
@@ -106,8 +106,8 @@ distribution per call; for inner-loop use prefer the workspace-aware
 `vector_fg_true_loss!` (advanced internals).
 """
 function vector_moment_loss(param_vec::Vector{Float64}, a, b,
-                            μ̂::AbstractVector{Float64},
-                            Σ̂::AbstractMatrix{Float64})
+                            μ̃::AbstractVector{Float64},
+                            Σ̃::AbstractMatrix{Float64})
     _param_vec_admissible(param_vec) || return _LOSS_PENALTY
     μ, Σ = make_μ_Σ_from_param_vec(param_vec)
     # Σ comes from U^{-1} U^{-T}; line-search round-off can make it slightly
@@ -116,7 +116,7 @@ function vector_moment_loss(param_vec::Vector{Float64}, a, b,
     Σsym = 0.5 .* (Σ .+ Σ')
     Σsym .+= eps(Float64) * (tr(Σsym) + 1.0) * Matrix{Float64}(I, size(Σsym))
     dist = RecursiveMomentsBoxTruncatedMvNormal(μ, PDMat(Σsym), a, b)
-    return moment_loss(dist, μ̂, Σ̂)
+    return moment_loss(dist, μ̃, Σ̃)
 end
 
 # The packed vector is (μ, V): V is upper triangular with V_kk = log U_kk and

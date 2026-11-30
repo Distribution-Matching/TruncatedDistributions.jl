@@ -19,10 +19,10 @@ d = fit(TruncatedMvNormal, μ̃, Σ̃, a, b)
 mean(d), cov(d)          # ≈ (μ̃, Σ̃)
 ```
 """
-function Distributions.fit(::Type{<:TruncatedMvNormal}, μ̂::AbstractVector,
-                           Σ̂::AbstractMatrix, a::AbstractVector,
+function Distributions.fit(::Type{<:TruncatedMvNormal}, μ̃::AbstractVector,
+                           Σ̃::AbstractMatrix, a::AbstractVector,
                            b::AbstractVector; kwargs...)
-    μ, Σ, _ = fit_mvnormal(μ̂, Σ̂, a, b; kwargs...)
+    μ, Σ, _ = fit_mvnormal(μ̃, Σ̃, a, b; kwargs...)
     return TruncatedMvNormal(collect(μ), Matrix(Σ), a, b)
 end
 
@@ -36,9 +36,9 @@ also returns the fitting diagnostics. If the warm start finds an axis
 with no univariate solution, the fit starts from the naive point instead,
 with a warning. Warns if the loss target is not reached.
 """
-function Distributions.fit(::Type{<:TruncatedMvT}, ν::Real, μ̂::AbstractVector,
-                           Σ̂::AbstractMatrix, a::AbstractVector,
+function Distributions.fit(::Type{<:TruncatedMvT}, ν::Real, μ̃::AbstractVector,
+                           Σ̃::AbstractMatrix, a::AbstractVector,
                            b::AbstractVector; kwargs...)
-    μ, Σ, _ = fit_mvt(ν, μ̂, Σ̂, a, b; kwargs...)
+    μ, Σ, _ = fit_mvt(ν, μ̃, Σ̃, a, b; kwargs...)
     return TruncatedMvT(ν, collect(μ), Matrix(Σ), a, b)
 end

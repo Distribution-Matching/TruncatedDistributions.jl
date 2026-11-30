@@ -1,10 +1,10 @@
 # End-to-end checks of the fitting pipeline:
 #
 #   * `warm_start_diagonal` exactly matches each diagonal moment to high
-#     precision (the off-diagonal correlation structure is preserved from Σ̂
+#     precision (the off-diagonal correlation structure is preserved from Σ̃
 #     but is *not* re-fitted; the joint LBFGS / BCD does that).
 #   * `fit_mvnormal(...; method = :lbfgs)` recovers the original parameters
-#     of a known truncated MVN given its (μ̂, Σ̂) targets.
+#     of a known truncated MVN given its (μ̃, Σ̃) targets.
 #   * `fit_mvnormal(...; method = :bcd)` likewise.
 #   * `fit_mvnormal(...; method = :auto)` dispatches to the right algorithm.
 
@@ -14,7 +14,7 @@ using Distributions
 
 # Given a known (μ, Σ, a, b), compute the truncated mean and covariance via
 # the Kan–Robotti recursion, then ask `fit_mvnormal` to recover (μ, Σ) from
-# (μ̂, Σ̂). The recovered parameters should reproduce the same (μ̂, Σ̂) to
+# (μ̃, Σ̃). The recovered parameters should reproduce the same (μ̃, Σ̃) to
 # within `tol_moments`, but they need not be exactly (μ, Σ) — the
 # moment-matching problem can have multiple solutions.
 
@@ -29,32 +29,32 @@ end
     Σ = [1.0 0.3; 0.3 1.0]
     a = [-1.0, -1.5]
     b = [ 1.5,  1.0]
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
-    μ_ws, Σ_ws = warm_start_diagonal(μ̂, Σ̂, a, b)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
+    μ_ws, Σ_ws = warm_start_diagonal(μ̃, Σ̃, a, b)
 
     for i in 1:2
         d_i = truncated(Normal(μ_ws[i], sqrt(Σ_ws[i, i])), a[i], b[i])
         m   = moments(d_i, 2)
-        @test isapprox(m[1], μ̂[i];               atol = 1e-5)
-        @test isapprox(m[2] - m[1]^2, Σ̂[i, i];   atol = 1e-5)
+        @test isapprox(m[1], μ̃[i];               atol = 1e-5)
+        @test isapprox(m[2] - m[1]^2, Σ̃[i, i];   atol = 1e-5)
     end
     # Correlation matrix should be preserved exactly.
     σ_ws = sqrt.(diag(Σ_ws))
-    σ_hat = sqrt.(diag(Σ̂))
+    σ_hat = sqrt.(diag(Σ̃))
     @test isapprox(Σ_ws ./ (σ_ws * σ_ws'),
-                   Σ̂   ./ (σ_hat * σ_hat'); atol = 1e-10)
+                   Σ̃   ./ (σ_hat * σ_hat'); atol = 1e-10)
 end
 
 @testset "warm_start_diagonal — semi-infinite axis and infeasible target" begin
     # Intro example of the paper: axis 3 is [-1.5, ∞).
     a, b = [-1.0, -2.0, -1.5], [2.0, 1.0, Inf]
-    μ̂ = [0.47, -0.19, -0.12]
-    Σ̂ = [0.54 0.16 0.11; 0.16 0.49 0.05; 0.11 0.05 0.65]
-    μ_ws, Σ_ws = warm_start_diagonal(μ̂, Σ̂, a, b)
+    μ̃ = [0.47, -0.19, -0.12]
+    Σ̃ = [0.54 0.16 0.11; 0.16 0.49 0.05; 0.11 0.05 0.65]
+    μ_ws, Σ_ws = warm_start_diagonal(μ̃, Σ̃, a, b)
     for i in 1:3
         m = moments(truncated(Normal(μ_ws[i], sqrt(Σ_ws[i, i])), a[i], b[i]), 2)
-        @test m[1] ≈ μ̂[i] atol = 1e-9
-        @test m[2] - m[1]^2 ≈ Σ̂[i, i] atol = 1e-9
+        @test m[1] ≈ μ̃[i] atol = 1e-9
+        @test m[2] - m[1]^2 ≈ Σ̃[i, i] atol = 1e-9
     end
     # Variance above the uniform's on a bounded interval: no normal fits.
     @test_throws InfeasibleMomentsError warm_start_diagonal([0.0], fill(0.5, 1, 1), [-1.0], [1.0])
@@ -65,9 +65,9 @@ end
     Σ = [1.0 0.3; 0.3 1.0]
     a = [-1.0, -1.5]
     b = [ 1.5,  1.0]
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
 
-    μ_fit, Σ_fit, info = fit_mvnormal(μ̂, Σ̂, a, b; method = :lbfgs,
+    μ_fit, Σ_fit, info = fit_mvnormal(μ̃, Σ̃, a, b; method = :lbfgs,
                                       ftarget = 1e-10, iterations = 100,
                                       verbose = false)
 
@@ -77,8 +77,8 @@ end
     # L < ftarget bounds the RMS covariance error by √(2·ftarget/γ) ≈ 1.4e-5
     # at the default γ = 1; allow slack for the QMC-based KR base case
     # used at ≥ 2D.
-    @test isapprox(mean(d_fit), μ̂; atol = 5e-4)
-    @test isapprox(Matrix(cov(d_fit)), Σ̂; atol = 5e-4)
+    @test isapprox(mean(d_fit), μ̃; atol = 5e-4)
+    @test isapprox(Matrix(cov(d_fit)), Σ̃; atol = 5e-4)
 end
 
 @testset "fit_mvnormal :bcd — n=2 recovery" begin
@@ -86,9 +86,9 @@ end
     Σ = [1.0 0.3; 0.3 1.0]
     a = [-1.0, -1.5]
     b = [ 1.5,  1.0]
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
 
-    μ_fit, Σ_fit, info = fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd,
+    μ_fit, Σ_fit, info = fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd,
                                       ftarget = 1e-6, iterations = 25,
                                       verbose = false)
     @test info.method === :bcd
@@ -97,37 +97,37 @@ end
     # path ends near 1e-3 either way. The moment checks below are the test.
     @test info.loss < 5e-3
     d_fit = TruncatedMvNormal(μ_fit, Matrix(Σ_fit), a, b)
-    @test isapprox(mean(d_fit), μ̂; atol = 5e-2)
-    @test isapprox(Matrix(cov(d_fit)), Σ̂; atol = 5e-2)
+    @test isapprox(mean(d_fit), μ̃; atol = 5e-2)
+    @test isapprox(Matrix(cov(d_fit)), Σ̃; atol = 5e-2)
 end
 
 @testset "fit_mvnormal :auto dispatch" begin
     # Build realisable n=2 targets so the small-n :lbfgs path runs cleanly.
     μ = [0.0, 0.0]; Σ = [1.0 0.3; 0.3 1.0]
     a = [-1.0, -1.5]; b = [1.5, 1.0]
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
-    _, _, info_small = fit_mvnormal(μ̂, Σ̂, a, b; method = :auto, iterations = 1)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
+    _, _, info_small = fit_mvnormal(μ̃, Σ̃, a, b; method = :auto, iterations = 1)
     @test info_small.method === :lbfgs
 
     # The n=9 path should dispatch to :bcd. Use realisable targets here too
     # — at n_threshold = 8, n = 9 picks :bcd regardless of the targets'
     # quality, so a single iteration is enough to verify dispatch.
     n = 9
-    μ̂_big = zeros(n)
-    Σ̂_big = Matrix{Float64}(I, n, n) .* 0.4
+    μ̃_big = zeros(n)
+    Σ̃_big = Matrix{Float64}(I, n, n) .* 0.4
     a_big = fill(-1.5, n); b_big = fill(1.5, n)
-    _, _, info_big = fit_mvnormal(μ̂_big, Σ̂_big, a_big, b_big;
+    _, _, info_big = fit_mvnormal(μ̃_big, Σ̃_big, a_big, b_big;
                                   method = :auto, iterations = 1,
                                   bcd_inner_iters = 1)
     @test info_big.method === :bcd
 end
 
 @testset "fit_mvnormal — input validation" begin
-    μ̂ = [0.0, 0.0]; Σ̂ = [1.0 0.0; 0.0 1.0]
-    @test_throws DimensionMismatch fit_mvnormal(μ̂, Σ̂, [0.0], [1.0])
-    @test_throws DimensionMismatch fit_mvnormal(μ̂, [1.0;;], [-1.0,-1.0],[1.0,1.0])
-    @test_throws ArgumentError fit_mvnormal(μ̂, Σ̂, [0.0, 0.0], [-1.0, 1.0])
-    @test_throws ArgumentError fit_mvnormal(μ̂, Σ̂, [-1.0,-1.0], [1.0,1.0];
+    μ̃ = [0.0, 0.0]; Σ̃ = [1.0 0.0; 0.0 1.0]
+    @test_throws DimensionMismatch fit_mvnormal(μ̃, Σ̃, [0.0], [1.0])
+    @test_throws DimensionMismatch fit_mvnormal(μ̃, [1.0;;], [-1.0,-1.0],[1.0,1.0])
+    @test_throws ArgumentError fit_mvnormal(μ̃, Σ̃, [0.0, 0.0], [-1.0, 1.0])
+    @test_throws ArgumentError fit_mvnormal(μ̃, Σ̃, [-1.0,-1.0], [1.0,1.0];
                                             method = :badmethod)
 end
 
@@ -135,22 +135,22 @@ end
     set_kr_base_backend!(:mvnormalcdf)
     μ = [0.3, -0.2]; Σ = [1.0 0.4; 0.4 1.0]
     a = [-1.0, -1.5]; b = [1.5, 1.0]
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
     # perturb so both residual blocks are nonzero
     d = TruncatedMvNormal([0.1, 0.0], [1.2 0.2; 0.2 0.9], a, b)
-    μ̂p = μ̂ .+ 0.05; Σ̂p = Σ̂ .+ 0.03
+    μ̃p = μ̃ .+ 0.05; Σ̃p = Σ̃ .+ 0.03
     prev = get_loss_gamma()
     try
-        set_loss_gamma!(1.0);  L1 = moment_loss(d, μ̂p, Σ̂p)
-        set_loss_gamma!(0.2);  L2 = moment_loss(d, μ̂p, Σ̂p)
-        set_loss_gamma!(0.0);  L0 = moment_loss(d, μ̂p, Σ̂p)  # mean-only
+        set_loss_gamma!(1.0);  L1 = moment_loss(d, μ̃p, Σ̃p)
+        set_loss_gamma!(0.2);  L2 = moment_loss(d, μ̃p, Σ̃p)
+        set_loss_gamma!(0.0);  L0 = moment_loss(d, μ̃p, Σ̃p)  # mean-only
         # L(γ) is affine in γ: L(γ) = L0 + γ·(L1 − L0). Check the 0.2 point.
         @test isapprox(L2, L0 + 0.2 * (L1 - L0); rtol = 1e-10)
         @test L0 < L2 < L1        # more covariance weight ⇒ larger loss here
-        # Exact averaged form: ½·mean((μA−μ̂)²) + γ·½·mean((ΣA−Σ̂)²).
+        # Exact averaged form: ½·mean((μA−μ̃)²) + γ·½·mean((ΣA−Σ̃)²).
         μA = mean(d); ΣA = Matrix(cov(d))
-        @test isapprox(L1, 0.5 * sum(abs2, μA .- μ̂p) / 2 +
-                           0.5 * sum(abs2, ΣA .- Σ̂p) / 4; rtol = 1e-3)
+        @test isapprox(L1, 0.5 * sum(abs2, μA .- μ̃p) / 2 +
+                           0.5 * sum(abs2, ΣA .- Σ̃p) / 4; rtol = 1e-3)
     finally
         set_loss_gamma!(prev)
     end
@@ -161,9 +161,9 @@ end
     set_kr_base_backend!(:mvnormalcdf)
     μ = [0.2, 0.0, -0.1]; Σ = [1.0 0.3 0.2; 0.3 1.0 0.1; 0.2 0.1 1.0]
     a = fill(-1.5, 3); b = fill(1.5, 3)
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
-    r1 = fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd, bcd_accept_by = :full, seed = 7)
-    r2 = fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd, bcd_accept_by = :full, seed = 7)
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
+    r1 = fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd, bcd_accept_by = :full, seed = 7)
+    r2 = fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd, bcd_accept_by = :full, seed = 7)
     @test r1[1] == r2[1]              # μ identical
     @test Matrix(r1[2]) == Matrix(r2[2])   # Σ identical
     @test r1[3].loss == r2[3].loss
@@ -173,8 +173,8 @@ end
     set_kr_base_backend!(:mvnormalcdf)
     μ = [0.2, 0.0, -0.1]; Σ = [1.0 0.3 0.2; 0.3 1.0 0.1; 0.2 0.1 1.0]
     a = fill(-1.5, 3); b = fill(1.5, 3)
-    μ̂, Σ̂ = _targets_from(μ, Σ, a, b)
-    _, _, info = fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd, bcd_accept_by = :marginal,
+    μ̃, Σ̃ = _targets_from(μ, Σ, a, b)
+    _, _, info = fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd, bcd_accept_by = :marginal,
                               bcd_polish = true, seed = 7)
     @test haskey(info, :polished)
     @test info.loss < 1e-2                       # polished to (near) target

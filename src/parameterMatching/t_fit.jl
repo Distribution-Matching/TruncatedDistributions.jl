@@ -94,13 +94,13 @@ function _t_moment_grad(P::TMomentPair, U, UᵀU, inds::Vector{Int})
 end
 
 """
-    moment_loss_t(P::TMomentPair, μ̂, Σ̂)
+    moment_loss_t(P::TMomentPair, μ̃, Σ̃)
 
 The averaged moment-matching loss
-`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F` for the
+`L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F` for the
 truncated `t_ν` law held in `P`.
 """
-function moment_loss_t(P::TMomentPair, μ̂::AbstractVector, Σ̂::AbstractMatrix)
+function moment_loss_t(P::TMomentPair, μ̃::AbstractVector, Σ̃::AbstractMatrix)
     s = P.base
     n = s.n
     m0 = _mt(s, Int[])
@@ -109,13 +109,13 @@ function moment_loss_t(P::TMomentPair, μ̂::AbstractVector, Σ̂::AbstractMatri
     m2 = [_mt(s, [i, j]) for i in 1:n, j in 1:n]
     μA = m1 ./ m0
     ΣA = m2 ./ m0 .- μA * μA'
-    L = 0.5 * (_mean_weight(n) * sum(abs2, μA .- μ̂) +
-               _cov_weight(n)  * sum(abs2, ΣA .- Σ̂))
+    L = 0.5 * (_mean_weight(n) * sum(abs2, μA .- μ̃) +
+               _cov_weight(n)  * sum(abs2, ΣA .- Σ̃))
     return isfinite(L) ? L : _LOSS_PENALTY
 end
 
 """
-    grad_true_loss_t(P::TMomentPair, U, μ̂, Σ̂) -> (g_μ, g_V)
+    grad_true_loss_t(P::TMomentPair, U, μ̃, Σ̃) -> (g_μ, g_V)
 
 Gradient of the truncated-t moment-matching loss with respect to `μ` and
 the upper-triangular `V` (`UᵀU = Σ⁻¹`, `V_kk = log U_kk`, `V_kl = U_kl` for
@@ -124,7 +124,7 @@ truncated `t_ν` moments of order ≤ 2 and the truncated `t_{ν+2}` moments
 of order ≤ 4 held in `P` (see [`t_moment_matching_pair`](@ref)).
 """
 function grad_true_loss_t(P::TMomentPair, U::AbstractMatrix,
-                          μ̂::AbstractVector, Σ̂::AbstractMatrix)
+                          μ̃::AbstractVector, Σ̃::AbstractMatrix)
     s = P.base
     n = s.n
     U = Matrix{Float64}(U)
@@ -151,11 +151,11 @@ function grad_true_loss_t(P::TMomentPair, U::AbstractMatrix,
     g_μ = zeros(n)
     g_V = zeros(n, n)
     for i in 1:n
-        g_μ .+= w1 .* (μA[i] - μ̂[i]) .* ∂μA_μ[i]
-        g_V .+= w1 .* (μA[i] - μ̂[i]) .* ∂μA_V[i]
+        g_μ .+= w1 .* (μA[i] - μ̃[i]) .* ∂μA_μ[i]
+        g_V .+= w1 .* (μA[i] - μ̃[i]) .* ∂μA_V[i]
     end
     for i in 1:n, j in 1:n
-        r = w2 * (ΣA[i, j] - Σ̂[i, j])
+        r = w2 * (ΣA[i, j] - Σ̃[i, j])
         iszero(r) && continue
         ∂ΣA_μ = (∂m2[i, j][1] ./ m0) .- (m2[i, j] / m0^2) .* ∂m0_μ .-
                 μA[j] .* ∂μA_μ[i] .- μA[i] .* ∂μA_μ[j]
@@ -179,74 +179,74 @@ function _unpack_μ_U_Σ(p::Vector{Float64})
 end
 
 """
-    vector_moment_loss_t(p, ν, a, b, μ̂, Σ̂)
+    vector_moment_loss_t(p, ν, a, b, μ̃, Σ̃)
 
 The truncated-t moment-matching loss at the packed `(μ, V)` vector `p`
 (layout of `make_param_vec_from_μ_U`).
 """
-function vector_moment_loss_t(p::Vector{Float64}, ν, a, b, μ̂, Σ̂)
+function vector_moment_loss_t(p::Vector{Float64}, ν, a, b, μ̃, Σ̃)
     _param_vec_admissible(p) || return _LOSS_PENALTY
     μ, _, Σ = _unpack_μ_U_Σ(p)
     s = BoxTruncatedMvTRecursiveMomentsState(ν, μ, Σ,
             BoxTruncationRegion(Vector{Float64}(a), Vector{Float64}(b)), 2)
     P = TMomentPair(Float64(ν), μ, s, s)
-    return moment_loss_t(P, μ̂, Σ̂)
+    return moment_loss_t(P, μ̃, Σ̃)
 end
 
 """
-    vector_fg_true_loss_t(F, G, p, ν, a, b, μ̂, Σ̂)
+    vector_fg_true_loss_t(F, G, p, ν, a, b, μ̃, Σ̃)
 
 Optim `only_fg!` entry point for the truncated-t moment-matching loss and
 its closed-form gradient on the packed `(μ, V)` vector. One shared
 recursion serves the loss and the gradient.
 """
-function vector_fg_true_loss_t(F, G, p::Vector{Float64}, ν, a, b, μ̂, Σ̂)
+function vector_fg_true_loss_t(F, G, p::Vector{Float64}, ν, a, b, μ̃, Σ̃)
     try
-        return _vector_fg_true_loss_t(F, G, p, ν, a, b, μ̂, Σ̂)
+        return _vector_fg_true_loss_t(F, G, p, ν, a, b, μ̃, Σ̃)
     catch e
         _numerical_failure(e) || rethrow()
         return _guard_fg(F, G, Inf)
     end
 end
 
-function _vector_fg_true_loss_t(F, G, p::Vector{Float64}, ν, a, b, μ̂, Σ̂)
+function _vector_fg_true_loss_t(F, G, p::Vector{Float64}, ν, a, b, μ̃, Σ̃)
     if !_param_vec_admissible(p)
         G !== nothing && fill!(G, 0.0)
         return F !== nothing ? _LOSS_PENALTY : nothing
     end
     μ, U, Σ = _unpack_μ_U_Σ(p)
     P = t_moment_matching_pair(ν, μ, Σ, a, b)
-    L = moment_loss_t(P, μ̂, Σ̂)
+    L = moment_loss_t(P, μ̃, Σ̃)
     if G !== nothing && L < _LOSS_PENALTY
-        g_μ, g_V = grad_true_loss_t(P, U, μ̂, Σ̂)
+        g_μ, g_V = grad_true_loss_t(P, U, μ̃, Σ̃)
         G .= _pack_μ_V(g_μ, g_V)
     end
     return _guard_fg(F, G, L)
 end
 
 """
-    warm_start_diagonal_t(ν, μ̂, Σ̂, a, b) -> (μ_ws, Σ_ws)
+    warm_start_diagonal_t(ν, μ̃, Σ̃, a, b) -> (μ_ws, Σ_ws)
 
 Coordinate-wise warm start for the truncated multivariate-t
 moment-matching problem: the analogue of [`warm_start_diagonal`](@ref)
 with each axis fitted as a univariate truncated `t_ν(μ_i, σ_i²)` by
 `DistributionsFactories.truncated_locscale_params(TDist(ν), ...)`, and the
-correlation matrix of `Σ̂` kept.
+correlation matrix of `Σ̃` kept.
 
 Throws `DistributionsFactories.InfeasibleMomentsError` if some axis has no
 univariate solution (or, on a two-sided axis, if the solver fails).
 """
-function warm_start_diagonal_t(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
+function warm_start_diagonal_t(ν::Real, μ̃::AbstractVector, Σ̃::AbstractMatrix,
                                a::AbstractVector, b::AbstractVector)
-    return _warm_start_diagonal(TDist(ν), μ̂, Σ̂, a, b)
+    return _warm_start_diagonal(TDist(ν), μ̃, Σ̃, a, b)
 end
 
 """
-    fit_mvt(ν, μ̂, Σ̂, a, b; ...)
+    fit_mvt(ν, μ̃, Σ̃, a, b; ...)
 
 Find a location `μ` and scale matrix `Σ` such that the multivariate
 Student-t `t_ν(μ, Σ)` (fixed degrees of freedom `ν`) truncated to the box
-`[a, b]` has mean `μ̂` and covariance `Σ̂`. Returns `(μ, Σ, info)`.
+`[a, b]` has mean `μ̃` and covariance `Σ̃`. Returns `(μ, Σ, info)`.
 
 The solver is joint LBFGS over the packed `(μ, V)` vector (`UᵀU = Σ⁻¹`,
 `V` is `U` with the log of its diagonal)
@@ -266,7 +266,7 @@ for [`fit_mvnormal`](@ref).
 # Keyword arguments
 
 * `μ_init`, `Σ_init` — starting point; default is the coordinate warm start
-  [`warm_start_diagonal_t`](@ref), or the naive point `(μ̂, Σ̂)`, with a
+  [`warm_start_diagonal_t`](@ref), or the naive point `(μ̃, Σ̃)`, with a
   warning, if some axis has no univariate solution.
 * `ftarget`    — stop when the loss falls below this (default `1e-4`);
   a warning is issued if the fit ends above it.
@@ -283,7 +283,7 @@ for [`fit_mvnormal`](@ref).
                      [-1.0, -1.5], [1.5, Inf])
 ```
 """
-function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
+function fit_mvt(ν::Real, μ̃::AbstractVector, Σ̃::AbstractMatrix,
                  a::AbstractVector, b::AbstractVector;
                  μ_init::Union{Nothing,AbstractVector} = nothing,
                  Σ_init::Union{Nothing,AbstractMatrix} = nothing,
@@ -293,13 +293,13 @@ function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
                  verbose::Bool = false,
                  gamma::Real = 1.0,
                  seed::Union{Nothing,Integer} = nothing)
-    n = length(μ̂)
-    size(Σ̂) == (n, n) ||
-        throw(DimensionMismatch("Σ̂ must be $(n)×$(n); got $(size(Σ̂))"))
+    n = length(μ̃)
+    size(Σ̃) == (n, n) ||
+        throw(DimensionMismatch("Σ̃ must be $(n)×$(n); got $(size(Σ̃))"))
     length(a) == n == length(b) ||
         throw(DimensionMismatch("a, b must have length $(n)"))
     all(a .< b) || throw(ArgumentError("each a[i] must be strictly less than b[i]"))
-    _check_target(μ̂, Σ̂, a, b)
+    _check_target(μ̃, Σ̃, a, b)
     ν > 0 || throw(ArgumentError("degrees of freedom must be positive; got ν = $ν"))
     if any(isinf, a) || any(isinf, b)
         ν > 2 || throw(ArgumentError(
@@ -307,7 +307,7 @@ function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
     end
     # Solve the standardised problem and map the solution back; see
     # `standardise` and `fit_mvnormal`.
-    stdz, μ̂_v, Σ̂_m, a_v, b_v = standardise(μ̂, Σ̂, a, b)
+    stdz, μ̃_v, Σ̃_m, a_v, b_v = standardise(μ̃, Σ̃, a, b)
     μ_init, Σ_init = standardise_params(stdz, μ_init, Σ_init)
 
     prev_gamma = set_loss_gamma!(gamma)
@@ -316,18 +316,18 @@ function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
         from_ws = μ_init === nothing && Σ_init === nothing
         t_ws = @elapsed if μ_init === nothing || Σ_init === nothing
             μ_ws, Σ_ws = _warm_start_or_naive(
-                () -> warm_start_diagonal_t(ν, μ̂_v, Σ̂_m, a_v, b_v),
-                μ̂_v, (ν > 2 ? (ν - 2) / ν : 1.0) .* Σ̂_m)
+                () -> warm_start_diagonal_t(ν, μ̃_v, Σ̃_m, a_v, b_v),
+                μ̃_v, (ν > 2 ? (ν - 2) / ν : 1.0) .* Σ̃_m)
             μ_init === nothing && (μ_init = μ_ws)
             Σ_init === nothing && (Σ_init = Σ_ws)
         end
         p0 = make_param_vec_from_μ_Σ(collect(Float64, μ_init), Matrix{Float64}(Σ_init))
-        if from_ws && !(_safe_loss(() -> vector_moment_loss_t(p0, ν, a_v, b_v, μ̂_v, Σ̂_m)) < _LOSS_PENALTY)
+        if from_ws && !(_safe_loss(() -> vector_moment_loss_t(p0, ν, a_v, b_v, μ̃_v, Σ̃_m)) < _LOSS_PENALTY)
             @warn "The warm start puts (numerically) no mass on the box; starting from the naive point instead."
-            p0 = make_param_vec_from_μ_Σ(μ̂_v, (ν > 2 ? (ν - 2) / ν : 1.0) .* Σ̂_m)
+            p0 = make_param_vec_from_μ_Σ(μ̃_v, (ν > 2 ? (ν - 2) / ν : 1.0) .* Σ̃_m)
         end
-        _check_start(_safe_loss(() -> vector_moment_loss_t(p0, ν, a_v, b_v, μ̂_v, Σ̂_m)))
-        fg!(F, G, p) = vector_fg_true_loss_t(F, G, p, ν, a_v, b_v, μ̂_v, Σ̂_m)
+        _check_start(_safe_loss(() -> vector_moment_loss_t(p0, ν, a_v, b_v, μ̃_v, Σ̃_m)))
+        fg!(F, G, p) = vector_fg_true_loss_t(F, G, p, ν, a_v, b_v, μ̃_v, Σ̃_m)
         opts = Optim.Options(show_trace = verbose, iterations = iterations,
                              time_limit = time_limit,
                              callback = s -> s.f_x < ftarget)

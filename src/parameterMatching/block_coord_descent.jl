@@ -1,5 +1,5 @@
 """
-    block_coord_descent(μ̂, Σ̂, a, b; ...) -> (μ, Σ, hist)
+    block_coord_descent(μ̃, Σ̃, a, b; ...) -> (μ, Σ, hist)
 
 Block coordinate descent for truncated MVN moment matching.
 
@@ -11,7 +11,7 @@ At each iteration we enumerate every candidate subset `S ⊂ {1,…,n}` whose
 size is in `block_sizes` (default `[1, 2, 3]`), score it by the
 *per-target* marginal residual
 
-    score(S) = moment_loss(k-dim truncN(μ_S, Σ_SS), μ̂_S, Σ̂_SS) / (k(k+3)/2) ,   k = |S|,
+    score(S) = moment_loss(k-dim truncN(μ_S, Σ_SS), μ̃_S, Σ̃_SS) / (k(k+3)/2) ,   k = |S|,
 
 and pick a subset by the `selection` rule. We then run a short LBFGS
 sub-problem (explicit Kan–Robotti gradient) at size `k`, started from the
@@ -30,9 +30,9 @@ even after the warm-start, `k = 1` wins.
 
 Arguments
 ---------
-* `μ̂, Σ̂`                : target moments
+* `μ̃, Σ̃`                : target moments
 * `a, b`                  : box bounds
-* `μ_init, Σ_init`        : starting point (defaults to `(μ̂, Σ̂)`)
+* `μ_init, Σ_init`        : starting point (defaults to `(μ̃, Σ̃)`)
 * `block_sizes`           : allowed sub-problem sizes; default `[1, 2, 3]`
 * `max_iters`             : maximum number of single-block updates
 * `inner_iters`           : LBFGS iterations inside each sub-problem
@@ -76,7 +76,7 @@ Returns `(μ, Σ, hist, picks)` where `picks` is a vector of
 `(k, S, accepted::Bool, score)` tuples — one per outer iteration —
 documenting what the block-selection heuristic actually did.
 """
-function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
+function block_coord_descent(μ̃::AbstractVector, Σ̃::AbstractMatrix,
                               a::AbstractVector, b::AbstractVector;
                               μ_init::Union{Nothing, AbstractVector} = nothing,
                               Σ_init::Union{Nothing, AbstractMatrix} = nothing,
@@ -97,9 +97,9 @@ function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
         throw(ArgumentError("accept_by must be :marginal or :full"))
     selection in (:greedy, :softmax) ||
         throw(ArgumentError("selection must be :greedy or :softmax"))
-    n = length(μ̂)
-    μ = μ_init === nothing ? Vector{Float64}(μ̂) : Vector{Float64}(μ_init)
-    Σ = Σ_init === nothing ? Matrix{Float64}(Σ̂) : Matrix{Float64}(Σ_init)
+    n = length(μ̃)
+    μ = μ_init === nothing ? Vector{Float64}(μ̃) : Vector{Float64}(μ_init)
+    Σ = Σ_init === nothing ? Matrix{Float64}(Σ̃) : Matrix{Float64}(Σ_init)
 
     # Build the candidate subset pool once. Silently skip sizes outside
     # 1..n so the caller can use a uniform `block_sizes = [1,2,3]` across
@@ -114,7 +114,7 @@ function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
 
     hist  = Float64[]
     picks = Tuple{Int, Vector{Int}, Bool, Float64}[]
-    L0 = _monitor_loss(μ, Σ, a, b, μ̂, Σ̂, monitor_full_loss, pool)
+    L0 = _monitor_loss(μ, Σ, a, b, μ̃, Σ̃, monitor_full_loss, pool)
     push!(hist, L0)
     verbose && @info @sprintf("[BCD start] n=%d  candidates=%d  loss=%.3e  (%s)",
                               n, length(pool), L0,
@@ -132,7 +132,7 @@ function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
     t_start = time()
 
     for iter in 1:max_iters
-        S, score = _pick_block(μ, Σ, a, b, μ̂, Σ̂, pool,
+        S, score = _pick_block(μ, Σ, a, b, μ̃, Σ̃, pool,
                                 recent, tried_since_accept,
                                 selection, softmax_T, rng)
         if S === nothing
@@ -140,7 +140,7 @@ function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
             break
         end
 
-        accepted = _block_update_marginal!(μ, Σ, S, a, b, μ̂, Σ̂,
+        accepted = _block_update_marginal!(μ, Σ, S, a, b, μ̃, Σ̃,
                                             inner_iters, accept_by,
                                             proximal_λ)
         push!(picks, (length(S), copy(S), accepted, score))
@@ -155,7 +155,7 @@ function block_coord_descent(μ̂::AbstractVector, Σ̂::AbstractMatrix,
         end
 
         if iter % monitor_every == 0 || iter == max_iters
-            L = _monitor_loss(μ, Σ, a, b, μ̂, Σ̂, monitor_full_loss, pool)
+            L = _monitor_loss(μ, Σ, a, b, μ̃, Σ̃, monitor_full_loss, pool)
             push!(hist, L)
             if verbose
                 el = time() - t_start
@@ -183,7 +183,7 @@ _Sshort(S::Vector{Int}) = "[" * join(S, ",") * "]"
 # Selection
 # ---------------------------------------------------------------------------
 
-function _pick_block(μ, Σ, a, b, μ̂, Σ̂,
+function _pick_block(μ, Σ, a, b, μ̃, Σ̃,
                       pool::Vector{Vector{Int}},
                       recent::Vector{Vector{Int}},
                       tried::Set{Vector{Int}},
@@ -196,7 +196,7 @@ function _pick_block(μ, Σ, a, b, μ̂, Σ̂,
         for S in pool
             S in recent && continue
             S in tried  && continue
-            s = _block_marginal_score(μ, Σ, S, a, b, μ̂, Σ̂)
+            s = _block_marginal_score(μ, Σ, S, a, b, μ̃, Σ̃)
             if s > best_score
                 best_score = s
                 best_S = S
@@ -210,7 +210,7 @@ function _pick_block(μ, Σ, a, b, μ̂, Σ̂,
             S in recent && continue
             S in tried  && continue
             push!(eligible, S)
-            push!(raw_scores, _block_marginal_score(μ, Σ, S, a, b, μ̂, Σ̂))
+            push!(raw_scores, _block_marginal_score(μ, Σ, S, a, b, μ̃, Σ̃))
         end
         isempty(eligible) && return nothing, NaN
         # Stabilised softmax in log-space.
@@ -238,14 +238,14 @@ end
 # normal with the current iterate's (μ_S, Σ_SS). The loss is already an
 # average over the block's mean and covariance entries, so scores across
 # different block sizes are comparable as they stand.
-_block_marginal_score(μ, Σ, S::Vector{Int}, a, b, μ̂, Σ̂) =
-    _marginal_loss_k(μ, Σ, S, a, b, μ̂, Σ̂)
+_block_marginal_score(μ, Σ, S::Vector{Int}, a, b, μ̃, Σ̃) =
+    _marginal_loss_k(μ, Σ, S, a, b, μ̃, Σ̃)
 
-function _marginal_loss_k(μ, Σ, S::Vector{Int}, a, b, μ̂, Σ̂)
+function _marginal_loss_k(μ, Σ, S::Vector{Int}, a, b, μ̃, Σ̃)
     μ_S  = μ[S]
     Σ_SS = _symmetrize_with_jitter(Σ[S, S])
     d = TruncatedMvNormal(μ_S, Σ_SS, a[S], b[S])
-    return moment_loss(d, μ̂[S], Σ̂[S, S])
+    return moment_loss(d, μ̃[S], Σ̃[S, S])
 end
 
 function _symmetrize_with_jitter(A::AbstractMatrix)
@@ -258,23 +258,23 @@ end
 # Monitoring
 # ---------------------------------------------------------------------------
 
-function _monitor_loss(μ, Σ, a, b, μ̂, Σ̂, monitor_full::Bool,
+function _monitor_loss(μ, Σ, a, b, μ̃, Σ̃, monitor_full::Bool,
                        pool::Vector{Vector{Int}})
     if monitor_full
-        return _full_moment_loss(μ, Σ, a, b, μ̂, Σ̂)
+        return _full_moment_loss(μ, Σ, a, b, μ̃, Σ̃)
     else
         L = 0.0
         for S in pool
-            L += _marginal_loss_k(μ, Σ, S, a, b, μ̂, Σ̂)
+            L += _marginal_loss_k(μ, Σ, S, a, b, μ̃, Σ̃)
         end
         return L
     end
 end
 
-function _full_moment_loss(μ, Σ, a, b, μ̂, Σ̂)
+function _full_moment_loss(μ, Σ, a, b, μ̃, Σ̃)
     Σsym = _symmetrize_with_jitter(Σ)
     d = TruncatedMvNormal(μ, Σsym, a, b)
-    return moment_loss(d, μ̂, Σ̂)
+    return moment_loss(d, μ̃, Σ̃)
 end
 
 # ---------------------------------------------------------------------------
@@ -286,7 +286,7 @@ end
 # residual on S strictly improves.
 function _block_update_marginal!(μ::Vector{Float64}, Σ::Matrix{Float64},
                                   S::Vector{Int}, a, b,
-                                  μ̂::AbstractVector, Σ̂::AbstractMatrix,
+                                  μ̃::AbstractVector, Σ̃::AbstractMatrix,
                                   inner_iters::Int,
                                   accept_by::Symbol,
                                   proximal_λ::Float64)
@@ -295,28 +295,28 @@ function _block_update_marginal!(μ::Vector{Float64}, Σ::Matrix{Float64},
     Σ_SS0 = _symmetrize_with_jitter(Σ[S, S])
 
     a_S = a[S]; b_S = b[S]
-    μ̂_S = Vector{Float64}(μ̂[S])
-    Σ̂_SS = Matrix{Float64}(Σ̂[S, S])
+    μ̃_S = Vector{Float64}(μ̃[S])
+    Σ̃_SS = Matrix{Float64}(Σ̃[S, S])
 
     # Build candidate (μ_new, Σ_new) for the block.
     local μ_new, Σ_new, L_marg_after
     if length(S) == 1
         μ_new1, σ²_new1 = _block_update_1d(μ_S0[1], Σ_SS0[1, 1],
                                             a_S[1], b_S[1],
-                                            μ̂_S[1], Σ̂_SS[1, 1],
+                                            μ̃_S[1], Σ̃_SS[1, 1],
                                             inner_iters)
         μ_new = [μ_new1]
         Σ_new = reshape([σ²_new1], 1, 1)
         L_marg_after = _try_1d_loss(μ_new1, σ²_new1, a_S[1], b_S[1],
-                                     μ̂_S[1], Σ̂_SS[1, 1])
+                                     μ̃_S[1], Σ̃_SS[1, 1])
     else
         p0 = make_param_vec_from_μ_Σ(μ_S0, Σ_SS0)
         fg! = if proximal_λ > 0
             p_anchor = copy(p0)
-            (F, G, p) -> _fg_with_proximal(F, G, p, a_S, b_S, μ̂_S, Σ̂_SS,
+            (F, G, p) -> _fg_with_proximal(F, G, p, a_S, b_S, μ̃_S, Σ̃_SS,
                                             p_anchor, proximal_λ)
         else
-            (F, G, p) -> vector_fg_true_loss(F, G, p, a_S, b_S, μ̂_S, Σ̂_SS)
+            (F, G, p) -> vector_fg_true_loss(F, G, p, a_S, b_S, μ̃_S, Σ̃_SS)
         end
         opts = Optim.Options(iterations = inner_iters,
                              time_limit = 30.0,
@@ -337,12 +337,12 @@ function _block_update_marginal!(μ::Vector{Float64}, Σ::Matrix{Float64},
 
     # Acceptance test.
     if accept_by === :marginal
-        L_marg_before = _marginal_loss_k(μ, Σ, S, a, b, μ̂, Σ̂)
+        L_marg_before = _marginal_loss_k(μ, Σ, S, a, b, μ̃, Σ̃)
         if !(isfinite(L_marg_after) && L_marg_after < L_marg_before)
             return false
         end
     else  # :full
-        L_full_before = _full_moment_loss(μ, Σ, a, b, μ̂, Σ̂)
+        L_full_before = _full_moment_loss(μ, Σ, a, b, μ̃, Σ̃)
         # Apply tentatively into a scratch copy.
         μ_try = copy(μ); Σ_try = copy(Σ)
         σ_try = copy(σ_old)
@@ -350,7 +350,7 @@ function _block_update_marginal!(μ::Vector{Float64}, Σ::Matrix{Float64},
             σ_try[i] = sqrt(max(Σ_new[idx, idx], eps()))
         end
         _write_block!(μ_try, Σ_try, μ_new, Σ_new, S, σ_old, σ_try)
-        L_full_after = _full_moment_loss(μ_try, Σ_try, a, b, μ̂, Σ̂)
+        L_full_after = _full_moment_loss(μ_try, Σ_try, a, b, μ̃, Σ̃)
         if !(isfinite(L_full_after) && L_full_after < L_full_before)
             return false
         end
@@ -368,14 +368,14 @@ end
 # 1D LBFGS fit of a single axis, started from a current iterate.
 function _block_update_1d(μ0::Real, σ²0::Real,
                           ai::Real, bi::Real,
-                          μ̂i::Real, Σ̂ii::Real,
+                          μ̃i::Real, Σ̃ii::Real,
                           iters::Int)
     function f(p)
         μ_i  = p[1]
         σ²_i = exp(p[2])
         d_i  = truncated(Normal(μ_i, sqrt(σ²_i)), ai, bi)
         m    = moments(d_i, 2)
-        return (m[1] - μ̂i)^2 + (m[2] - m[1]^2 - Σ̂ii)^2
+        return (m[1] - μ̃i)^2 + (m[2] - m[1]^2 - Σ̃ii)^2
     end
     p0  = [Float64(μ0), log(max(σ²0, eps()))]
     res = optimize(f, p0, LBFGS(),
@@ -385,7 +385,7 @@ function _block_update_1d(μ0::Real, σ²0::Real,
 end
 
 function _try_1d_loss(μ::Real, σ²::Real, a::Real, b::Real,
-                       μ̂::Real, Σ̂ii::Real)
+                       μ̃::Real, Σ̃ii::Real)
     # Returns the *same scale* of moment loss as `_marginal_loss_k` /
     # `moment_loss` for a k = 1 block, so the BCD acceptance test compares
     # like with like: at k = 1 the averaging weights are
@@ -394,15 +394,15 @@ function _try_1d_loss(μ::Real, σ²::Real, a::Real, b::Real,
     m  = moments(d, 2)
     μA = m[1]
     ΣA = m[2] - μA^2
-    return 0.5 * (_mean_weight(1) * (μA - μ̂)^2 + _cov_weight(1) * (ΣA - Σ̂ii)^2)
+    return 0.5 * (_mean_weight(1) * (μA - μ̃)^2 + _cov_weight(1) * (ΣA - Σ̃ii)^2)
 end
 
 # `vector_fg_true_loss` plus a proximal `λ ‖p - p_anchor‖²` term.
 function _fg_with_proximal(F, G, p::Vector{Float64},
                             a, b,
-                            μ̂_S::Vector{Float64}, Σ̂_SS::Matrix{Float64},
+                            μ̃_S::Vector{Float64}, Σ̃_SS::Matrix{Float64},
                             p_anchor::Vector{Float64}, λ::Float64)
-    val = vector_fg_true_loss(F, G, p, a, b, μ̂_S, Σ̂_SS)
+    val = vector_fg_true_loss(F, G, p, a, b, μ̃_S, Σ̃_SS)
     if G !== nothing
         @inbounds for i in eachindex(G)
             G[i] += 2λ * (p[i] - p_anchor[i])

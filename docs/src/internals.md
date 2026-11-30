@@ -79,16 +79,16 @@ recomputes. The cache is invalidated automatically by
 
 ## Moment matching
 
-* `warm_start_diagonal(μ̂, Σ̂, a, b)` and `warm_start_diagonal_t(ν, …)` —
+* `warm_start_diagonal(μ̃, Σ̃, a, b)` and `warm_start_diagonal_t(ν, …)` —
   `n` independent univariate fits by
   `DistributionsFactories.truncated_locscale_params` (damped Newton on
   closed-form truncated moments, microseconds per axis), with the
-  correlations of `Σ̂` kept. They throw `InfeasibleMomentsError` when an
+  correlations of `Σ̃` kept. They throw `InfeasibleMomentsError` when an
   axis has no univariate solution.
 * `vector_fg_true_loss(F, G, p, …)` — combined-evaluation `fg!` for
   Optim's `only_fg!` interface, returning both the scalar loss and the
   analytic gradient of `L(μ, V)` from a single Kan-Robotti recursion.
-* `block_coord_descent(μ̂, Σ̂, a, b)` — block updates on size-1, 2, 3
+* `block_coord_descent(μ̃, Σ̃, a, b)` — block updates on size-1, 2, 3
   marginals, with marginal- or full-loss acceptance and greedy or
   softmax block selection. Returns `(μ, Σ, hist, picks)`.
 

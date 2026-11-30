@@ -1,10 +1,10 @@
 # Correctness of the analytic true-loss gradient
 #
-#   ∇_{(μ,V)} L(μ,V; μ̂, Σ̂)  vs  central finite differences of
+#   ∇_{(μ,V)} L(μ,V; μ̃, Σ̃)  vs  central finite differences of
 #                                `vector_moment_loss`.
 #
 # Three small but qualitatively distinct cases. The check is also run with
-# (μ̂, Σ̂) taken from the *true* moments of a known distribution, where the
+# (μ̃, Σ̃) taken from the *true* moments of a known distribution, where the
 # gradient must vanish to numerical precision.
 
 using LinearAlgebra
@@ -32,8 +32,8 @@ const GRAD_CASES = [
         Σ  = [1.0 0.3; 0.3 1.0],
         a  = [-1.0, -1.5],
         b  = [ 1.5,  1.0],
-        μ̂  = [0.20, -0.15],
-        Σ̂  = [0.50 0.10; 0.10 0.45],
+        μ̃  = [0.20, -0.15],
+        Σ̃  = [0.50 0.10; 0.10 0.45],
     ),
     (
         label = "2D large mismatch",
@@ -41,8 +41,8 @@ const GRAD_CASES = [
         Σ  = [1.0 0.5; 0.5 1.5],
         a  = [-2.0, -2.0],
         b  = [ 2.0,  2.5],
-        μ̂  = [0.0, 0.0],
-        Σ̂  = [1.5 0.0; 0.0 1.0],
+        μ̃  = [0.0, 0.0],
+        Σ̃  = [1.5 0.0; 0.0 1.0],
     ),
     (
         label = "3D off-target",
@@ -50,8 +50,8 @@ const GRAD_CASES = [
         Σ  = [1.0 0.3 0.0; 0.3 1.0 0.2; 0.0 0.2 1.0],
         a  = [-1.5, -1.5, -1.5],
         b  = [ 1.5,  1.5,  1.5],
-        μ̂  = [0.1, -0.1, 0.05],
-        Σ̂  = [0.5 0.05 0.0; 0.05 0.45 0.05; 0.0 0.05 0.55],
+        μ̃  = [0.1, -0.1, 0.05],
+        Σ̃  = [0.5 0.05 0.0; 0.05 0.45 0.05; 0.0 0.05 0.55],
     ),
 ]
 
@@ -61,9 +61,9 @@ const GRAD_CASES = [
             p = _grad_test_setup(c.μ, c.Σ)
 
             f(q) = vector_moment_loss(q, c.a, c.b,
-                                      collect(c.μ̂), Matrix(c.Σ̂))
+                                      collect(c.μ̃), Matrix(c.Σ̃))
             g_an = vector_grad_true_loss(p, c.a, c.b,
-                                         collect(c.μ̂), Matrix(c.Σ̂))
+                                         collect(c.μ̃), Matrix(c.Σ̃))
             g_fd = _fd_grad(f, p)
 
             rel = norm(g_an - g_fd) / max(norm(g_fd), 1e-10)
@@ -74,12 +74,12 @@ const GRAD_CASES = [
 end
 
 @testset "True-loss gradient vanishes at the true moments" begin
-    # When μ̂, Σ̂ are exactly the truncated moments of d, L(μ,V) = 0 and
+    # When μ̃, Σ̃ are exactly the truncated moments of d, L(μ,V) = 0 and
     # ∇L should be 0 to numerical precision.
     ne = get_example(n = 2, index = 4)
     p  = _grad_test_setup(collect(ne.μ), Matrix(ne.Σ))
     g_an = vector_grad_true_loss(p, collect(ne.a), collect(ne.b),
-                                 collect(ne.μ̂), Matrix(ne.Σ̂))
+                                 collect(ne.μ̃), Matrix(ne.Σ̃))
     @test norm(g_an, Inf) < 1e-5
 end
 
@@ -91,8 +91,8 @@ end
     try
         set_loss_gamma!(0.2)
         p = _grad_test_setup(c.μ, c.Σ)
-        f(q) = vector_moment_loss(q, c.a, c.b, collect(c.μ̂), Matrix(c.Σ̂))
-        g_an = vector_grad_true_loss(p, c.a, c.b, collect(c.μ̂), Matrix(c.Σ̂))
+        f(q) = vector_moment_loss(q, c.a, c.b, collect(c.μ̃), Matrix(c.Σ̃))
+        g_an = vector_grad_true_loss(p, c.a, c.b, collect(c.μ̃), Matrix(c.Σ̃))
         g_fd = _fd_grad(f, p)
         @test norm(g_an - g_fd, Inf) < 1e-6
     finally

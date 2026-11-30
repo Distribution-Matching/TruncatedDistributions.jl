@@ -16,8 +16,8 @@ registered release since 0.3.0 and includes their changes, listed below.
 
 - **Standardised fits** (issue #7). `fit_mvnormal`, `fit_mvt` and `fit`
   first standardise the problem by the change of variables
-  `z = (x − μ̂) ./ σ̂` (`σ̂` the target standard deviations), which maps the
-  box to a box and the target to `(0, R̂)` with `R̂` the target correlation
+  `z = (x − μ̃) ./ σ̃` (`σ̃` the target standard deviations), which maps the
+  box to a box and the target to `(0, R̃)` with `R̃` the target correlation
   matrix, solve it, and map the fitted `(μ, Σ)` back. The returned
   parameters are equivariant under shifts and rescalings of the axes.
   **Breaking:** the loss, `info.loss` and `ftarget` now refer to the
@@ -27,11 +27,15 @@ registered release since 0.3.0 and includes their changes, listed below.
   of targets far from unit scale, previously dominated by their
   largest-scale entries, are affected most; minimisers are unchanged.
   `info` gains a `standardisation` field.
+- **Notation follows the paper.** Targets are written `μ̃`, `Σ̃` (tildes,
+  as in the paper) instead of `μ̂`, `Σ̂` throughout the code and docs.
+  **Breaking:** the fields of the bundled examples are renamed
+  `NormalExample.μ̂`, `.Σ̂` → `.μ̃`, `.Σ̃`.
 - **`Standardisation`, `standardise`, `standardise_box`,
   `standardise_params`, `unstandardise_params`** expose the change of
   variables, for example to score a candidate `(μ, Σ)` by the loss the
   fits use.
-- **`fit(TruncatedMvNormal, μ̂, Σ̂, a, b)` and `fit(TruncatedMvT, ν, μ̂, Σ̂, a, b)`**
+- **`fit(TruncatedMvNormal, μ̃, Σ̃, a, b)` and `fit(TruncatedMvT, ν, μ̃, Σ̃, a, b)`**
   return the fitted distribution; `fit_mvnormal` and `fit_mvt` still
   return `(μ, Σ, info)` with diagnostics.
 - **Robust fitting.** Targets that no law on the box can have (a mean
@@ -39,7 +43,7 @@ registered release since 0.3.0 and includes their changes, listed below.
   positive definite) throw an `ArgumentError`, as does a user start at
   which the box carries numerically no mass. If the warm start finds no
   univariate solution on some axis, or puts no mass on the box, the fit
-  warns and starts from the naive point `(μ̂, Σ̂)`. `fit_mvnormal`,
+  warns and starts from the naive point `(μ̃, Σ̃)`. `fit_mvnormal`,
   `fit_mvt` and `fit` warn once when the loss target is not reached.
   Linear-algebra failures and non-finite moments inside a loss or gradient
   evaluation return a large finite penalty with zero gradient, so the line

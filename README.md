@@ -49,8 +49,8 @@ a dynamic, ODE-based moment matcher — addressing problems that
   `tp` / `mean` / `cov` fallback above `n = 6` (`set_moment_mc!`), where
   the recursion tree is infeasible to build. Fast even at `n = 20` via
   `BasicBoxTruncatedMvNormal`.
-- Optional moment-matching layer: `fit(TruncatedMvNormal, μ̂, Σ̂, a, b)`
-  (or `fit_mvnormal(μ̂, Σ̂, a, b)`, which also returns diagnostics) recovers
+- Optional moment-matching layer: `fit(TruncatedMvNormal, μ̃, Σ̃, a, b)`
+  (or `fit_mvnormal(μ̃, Σ̃, a, b)`, which also returns diagnostics) recovers
   `(μ, Σ)` whose box-truncation has the requested moments, under a
   single per-entry covariance weight `γ` in an averaged loss (`gamma`,
   default `1`, so the mean and covariance entries are weighted equally). Picks joint LBFGS on a
@@ -64,7 +64,7 @@ a dynamic, ODE-based moment matcher — addressing problems that
   and t box probabilities from Genz–Bretz QMC (via
   AdditionalDistributions.jl) or adaptive cubature.
 - Moment matching for the truncated t with fixed `ν`:
-  `fit_mvt(ν, μ̂, Σ̂, a, b)`, on a closed-form gradient.
+  `fit_mvt(ν, μ̃, Σ̃, a, b)`, on a closed-form gradient.
 - Univariate tools: a dynamic (ODE-based) moment-matcher for one-dimensional
   truncated distributions — `dynamic_fit_locationscale` and
   `dynamic_fit_exponential` — implementing Liquet and Nazarathy (2015).
@@ -202,17 +202,17 @@ Select `:hcubature` explicitly when you want a deterministic base case.
 
 ## Moment-matching: `fit`
 
-Given target moments `(μ̂, Σ̂)`, find `(μ, Σ)` whose box-truncation to
+Given target moments `(μ̃, Σ̃)`, find `(μ, Σ)` whose box-truncation to
 `[a, b]` reproduces them. `fit` returns the fitted distribution:
 
 ```julia
-μ̂ = [0.12, -0.12]
-Σ̂ = [0.41 0.05; 0.05 0.41]
+μ̃ = [0.12, -0.12]
+Σ̃ = [0.41 0.05; 0.05 0.41]
 a = [-1.0, -1.5]
 b = [ 1.5,  1.0]
 
-d = fit(TruncatedMvNormal, μ̂, Σ̂, a, b)
-mean(d), cov(d)     # ≈ (μ̂, Σ̂)
+d = fit(TruncatedMvNormal, μ̃, Σ̃, a, b)
+mean(d), cov(d)     # ≈ (μ̃, Σ̃)
 params(d)           # (μ, Σ, a, b)
 ```
 
@@ -220,14 +220,14 @@ params(d)           # (μ, Σ, a, b)
 parameters together with the fitting diagnostics:
 
 ```julia
-μ_fit, Σ_fit, info = fit_mvnormal(μ̂, Σ̂, a, b)
+μ_fit, Σ_fit, info = fit_mvnormal(μ̃, Σ̃, a, b)
 @show info.method   # :lbfgs at this size; :bcd for n ≥ 9
 @show info.loss     # the loss below, on the standardised problem
 @show info.time
 ```
 
 The loss is the averaged Frobenius loss
-`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F`: half the mean squared
+`L = ½·(1/n)‖μA − μ̃‖² + γ·½·(1/n²)‖ΣA − Σ̃‖²_F`: half the mean squared
 mean-residual entry plus `γ` times half the mean squared
 covariance-residual entry. The weight `γ` (keyword `gamma`, default `1`)
 is therefore exactly the per-entry weight of the covariance relative to
@@ -236,9 +236,9 @@ and `γ = 0.2` would weight the mean five times as heavily. `L < ftarget`
 bounds the RMS mean error by `√(2·ftarget)` and the RMS covariance error
 by `√(2·ftarget/γ)`.
 
-**Standardisation.** The fits first standardise the problem. With `σ̂` the
-target standard deviations, the change of variables `z = (x − μ̂) ./ σ̂`
-maps the box to a box and the target to `(0, R̂)`, with `R̂` the target
+**Standardisation.** The fits first standardise the problem. With `σ̃` the
+target standard deviations, the change of variables `z = (x − μ̃) ./ σ̃`
+maps the box to a box and the target to `(0, R̃)`, with `R̃` the target
 correlation matrix. The fit solves that problem and maps the fitted
 `(μ, Σ)` back, so the result is in the original coordinates. The solution
 does not depend on this, but the loss does: `info.loss` and `ftarget` refer
@@ -255,9 +255,9 @@ example to score a candidate `(μ, Σ)` by the loss the fit uses.
 Force a particular method:
 
 ```julia
-fit_mvnormal(μ̂, Σ̂, a, b; method = :lbfgs)   # joint LBFGS + warm-start
-fit_mvnormal(μ̂, Σ̂, a, b; method = :bcd)     # hybrid block coordinate descent (experimental)
-fit_mvnormal(μ̂, Σ̂, a, b; method = :auto)    # default (dimension-based)
+fit_mvnormal(μ̃, Σ̃, a, b; method = :lbfgs)   # joint LBFGS + warm-start
+fit_mvnormal(μ̃, Σ̃, a, b; method = :bcd)     # hybrid block coordinate descent (experimental)
+fit_mvnormal(μ̃, Σ̃, a, b; method = :auto)    # default (dimension-based)
 ```
 
 Useful keyword arguments:
@@ -281,13 +281,13 @@ the BCD endpoint).
 
 ### Targets that cannot be matched
 
-Not every target `(μ̂, Σ̂)` is the truncated mean and covariance of some
+Not every target `(μ̃, Σ̃)` is the truncated mean and covariance of some
 normal (or Student-t) law on the box, and no general criterion is known that
 decides this in advance. The fit therefore checks what it can and otherwise
 fails in a predictable way:
 
 1. **Inputs incompatible with the box** throw an `ArgumentError`: a mean
-   with some `μ̂ᵢ` outside `(aᵢ, bᵢ)`, a `Σ̂` that is not symmetric positive
+   with some `μ̃ᵢ` outside `(aᵢ, bᵢ)`, a `Σ̃` that is not symmetric positive
    definite, non-finite entries, `aᵢ ≥ bᵢ`, mismatched dimensions, and for
    the t `ν ≤ 0`, or `ν ≤ 2` on an unbounded box. A user-supplied start
    (`μ_init`, `Σ_init`) at which the box carries numerically no mass is
@@ -295,8 +295,8 @@ fails in a predictable way:
 2. **An axis with no univariate fit.** The warm start solves each axis by
    `DistributionsFactories.truncated_locscale_params`, which throws
    `InfeasibleMomentsError` (re-exported) when no univariate law on
-   `[aᵢ, bᵢ]` has mean `μ̂ᵢ` and variance `Σ̂ᵢᵢ`. The fit catches it, warns,
-   and starts from the naive point `(μ̂, Σ̂)` instead. This suggests, but
+   `[aᵢ, bᵢ]` has mean `μ̃ᵢ` and variance `Σ̃ᵢᵢ`. The fit catches it, warns,
+   and starts from the naive point `(μ̃, Σ̃)` instead. This suggests, but
    does not prove, that the target is unattainable.
 3. **Loss target not reached.** If L-BFGS ends above `ftarget` (a positive
    minimum, a local minimum, or an iteration or time cap), the fit warns
@@ -331,10 +331,10 @@ correcting joint correlation structure.
 ### Lower-level fitting API
 
 ```julia
-warm_start_diagonal(μ̂, Σ̂, a, b)   # per-axis univariate warm start; may throw InfeasibleMomentsError
-block_coord_descent(μ̂, Σ̂, a, b)   # underlying BCD (experimental); returns (μ, Σ, hist, picks)
-moment_loss(d, μ̂, Σ̂)              # γ-weighted scalar loss off the cached moments
-standardise(μ̂, Σ̂, a, b)           # (s, μ̂₀ = 0, R̂, a₀, b₀): the problem the fits solve
+warm_start_diagonal(μ̃, Σ̃, a, b)   # per-axis univariate warm start; may throw InfeasibleMomentsError
+block_coord_descent(μ̃, Σ̃, a, b)   # underlying BCD (experimental); returns (μ, Σ, hist, picks)
+moment_loss(d, μ̃, Σ̃)              # γ-weighted scalar loss off the cached moments
+standardise(μ̃, Σ̃, a, b)           # (s, μ̃ᶻ = 0, R̃, aᶻ, bᶻ): the problem the fits solve
 standardise_params(s, μ, Σ)       # map (μ, Σ) to the standardised coordinates; unstandardise_params inverts
 set_loss_gamma!(1.0)              # set the covariance weight γ globally
 ```
@@ -365,10 +365,10 @@ under `:hcubature` they use adaptive cubature.
 Moment matching for the truncated t:
 
 ```julia
-μ̂ = [0.10, -0.10]
-Σ̂ = [0.40 0.05; 0.05 0.40]
-d = fit(TruncatedMvT, 5.0, μ̂, Σ̂, [-1.0, -1.5], [1.5, Inf])
-μ_fit, Σ_fit, info = fit_mvt(5.0, μ̂, Σ̂, [-1.0, -1.5], [1.5, Inf])   # with diagnostics
+μ̃ = [0.10, -0.10]
+Σ̃ = [0.40 0.05; 0.05 0.40]
+d = fit(TruncatedMvT, 5.0, μ̃, Σ̃, [-1.0, -1.5], [1.5, Inf])
+μ_fit, Σ_fit, info = fit_mvt(5.0, μ̃, Σ̃, [-1.0, -1.5], [1.5, Inf])   # with diagnostics
 ```
 
 `fit_mvt` runs warm-started joint LBFGS on the closed-form gradient of the

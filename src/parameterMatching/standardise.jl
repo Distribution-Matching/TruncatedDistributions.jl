@@ -43,20 +43,21 @@ end
 Base.length(s::Standardisation) = length(s.shift)
 
 """
-    standardise_box(s::Standardisation, a, b) -> (a₀, b₀)
+    standardise_box(s::Standardisation, a, b) -> (aᶻ, bᶻ)
 
-The ends of the standardised box, `(a .- μ̃) ./ σ̃` and `(b .- μ̃) ./ σ̃`.
-Infinite ends stay infinite.
+The ends `aᶻ = (a .- μ̃) ./ σ̃` and `bᶻ = (b .- μ̃) ./ σ̃` of the
+standardised box `Aᶻ = [aᶻ, bᶻ]`, as in the paper. Infinite ends stay
+infinite.
 """
 standardise_box(s::Standardisation, a::AbstractVector, b::AbstractVector) =
     ((collect(Float64, a) .- s.shift) ./ s.scale,
      (collect(Float64, b) .- s.shift) ./ s.scale)
 
 """
-    standardise_params(s::Standardisation, μ, Σ) -> (μ₀, Σ₀)
+    standardise_params(s::Standardisation, μ, Σ) -> (μᶻ, Σᶻ)
 
 Map a location and scale matrix (or a mean and covariance) to the
-standardised coordinates: `μ₀ = D̃⁻¹(μ − μ̃)`, `Σ₀ = D̃⁻¹ Σ D̃⁻¹`. Applied to
+standardised coordinates: `μᶻ = D̃⁻¹(μ − μ̃)`, `Σᶻ = D̃⁻¹ Σ D̃⁻¹`. Applied to
 the target itself it gives `(0, R̃)`, with `R̃` the target correlation
 matrix. Either argument may be `nothing`, which is passed through.
 """
@@ -64,13 +65,13 @@ standardise_params(s::Standardisation, μ, Σ) =
     (_std_location(s, μ), _std_scale(s, Σ))
 
 """
-    unstandardise_params(s::Standardisation, μ₀, Σ₀) -> (μ, Σ)
+    unstandardise_params(s::Standardisation, μᶻ, Σᶻ) -> (μ, Σ)
 
-Inverse of [`standardise_params`](@ref): `μ = μ̃ + D̃ μ₀`,
-`Σ = D̃ Σ₀ D̃`.
+Inverse of [`standardise_params`](@ref): `μ = μ̃ + D̃ μᶻ`,
+`Σ = D̃ Σᶻ D̃`.
 """
-unstandardise_params(s::Standardisation, μ₀, Σ₀) =
-    (_unstd_location(s, μ₀), _unstd_scale(s, Σ₀))
+unstandardise_params(s::Standardisation, μᶻ, Σᶻ) =
+    (_unstd_location(s, μᶻ), _unstd_scale(s, Σᶻ))
 
 _std_location(::Standardisation, ::Nothing) = nothing
 _std_location(s::Standardisation, μ::AbstractVector) =
@@ -80,45 +81,45 @@ _std_scale(s::Standardisation, Σ::AbstractMatrix) =
     _symmetrise(Matrix{Float64}(Σ) ./ (s.scale * s.scale'))
 
 _unstd_location(::Standardisation, ::Nothing) = nothing
-_unstd_location(s::Standardisation, μ₀::AbstractVector) =
-    s.shift .+ s.scale .* collect(Float64, μ₀)
+_unstd_location(s::Standardisation, μᶻ::AbstractVector) =
+    s.shift .+ s.scale .* collect(Float64, μᶻ)
 _unstd_scale(::Standardisation, ::Nothing) = nothing
-_unstd_scale(s::Standardisation, Σ₀::AbstractMatrix) =
-    _symmetrise(Matrix{Float64}(Σ₀) .* (s.scale * s.scale'))
+_unstd_scale(s::Standardisation, Σᶻ::AbstractMatrix) =
+    _symmetrise(Matrix{Float64}(Σᶻ) .* (s.scale * s.scale'))
 
 _symmetrise(M::Matrix{Float64}) = 0.5 .* (M .+ M')
 
 """
-    standardise(μ̃, Σ̃, a, b) -> (s, μ̃₀, Σ̃₀, a₀, b₀)
+    standardise(μ̃, Σ̃, a, b) -> (s, μ̃ᶻ, R̃, aᶻ, bᶻ)
 
 Standardise a moment-matching problem with target mean `μ̃`, target
 covariance `Σ̃` and box `[a, b]`. Returns the [`Standardisation`](@ref)
-`s`, the standardised target (`μ̃₀ = 0` and `Σ̃₀` the correlation matrix
-of `Σ̃`, with unit diagonal) and the standardised box `[a₀, b₀]`.
+`s`, the standardised target (`μ̃ᶻ = 0` and `R̃` the correlation matrix
+of `Σ̃`, with unit diagonal) and the standardised box `Aᶻ = [aᶻ, bᶻ]`.
 
 `(μ, Σ)` solves the original problem exactly when
 `standardise_params(s, μ, Σ)` solves the standardised one. The fits
 [`fit_mvnormal`](@ref) and [`fit_mvt`](@ref) work this way, and compute
 their loss on the standardised problem. To score a candidate `(μ, Σ)`
 by that same loss, evaluate e.g. [`moment_loss`](@ref) on
-`standardise_params(s, μ, Σ)` with target `(μ̃₀, Σ̃₀)` and box `[a₀, b₀]`.
+`standardise_params(s, μ, Σ)` with target `(μ̃ᶻ, R̃)` and box `[aᶻ, bᶻ]`.
 """
 function standardise(μ̃::AbstractVector, Σ̃::AbstractMatrix,
                      a::AbstractVector, b::AbstractVector)
     s = Standardisation(μ̃, Σ̃)
-    μ̃₀, Σ̃₀ = standardise_params(s, μ̃, Σ̃)
-    μ̃₀ .= 0.0                       # exact, not merely round-off small
+    μ̃ᶻ, R̃ = standardise_params(s, μ̃, Σ̃)
+    μ̃ᶻ .= 0.0                       # exact, not merely round-off small
     for i in 1:length(s)
-        Σ̃₀[i, i] = 1.0
+        R̃[i, i] = 1.0
     end
-    a₀, b₀ = standardise_box(s, a, b)
-    return s, μ̃₀, Σ̃₀, a₀, b₀
+    aᶻ, bᶻ = standardise_box(s, a, b)
+    return s, μ̃ᶻ, R̃, aᶻ, bᶻ
 end
 
-# Map a fit result (μ₀, Σ₀, info) on the standardised problem back to the
+# Map a fit result (μᶻ, Σᶻ, info) on the standardised problem back to the
 # original coordinates; `info` gains the standardisation used.
 function _unstandardise_result(s::Standardisation, result)
-    μ₀, Σ₀, info = result
-    μ, Σ = unstandardise_params(s, μ₀, Matrix(Σ₀))
+    μᶻ, Σᶻ, info = result
+    μ, Σ = unstandardise_params(s, μᶻ, Matrix(Σᶻ))
     return μ, Symmetric(Σ), merge(info, (; standardisation = s))
 end

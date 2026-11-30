@@ -8,25 +8,25 @@ using LinearAlgebra
     Σ̃ = [0.54 0.16 0.11; 0.16 0.49 0.05; 0.11 0.05 0.65]
     a = [-1.0, -2.0, -1.5]; b = [2.0, 1.0, Inf]
 
-    s, μ̃₀, Σ̃₀, a₀, b₀ = standardise(μ̃, Σ̃, a, b)
+    s, μ̃ᶻ, R̃, aᶻ, bᶻ = standardise(μ̃, Σ̃, a, b)
     σ̃ = sqrt.(diag(Σ̃))
     @test s isa Standardisation
     @test s.shift == μ̃ && s.scale ≈ σ̃
-    @test μ̃₀ == zeros(3)
-    @test diag(Σ̃₀) == ones(3)
-    @test issymmetric(Σ̃₀)
-    @test Σ̃₀ ≈ Σ̃ ./ (σ̃ * σ̃')                 # the target correlation matrix
-    @test a₀ ≈ (a .- μ̃) ./ σ̃
-    @test b₀[1:2] ≈ (b[1:2] .- μ̃[1:2]) ./ σ̃[1:2]
-    @test b₀[3] == Inf                          # infinite ends stay infinite
-    @test standardise_box(s, a, b) == (a₀, b₀)
+    @test μ̃ᶻ == zeros(3)
+    @test diag(R̃) == ones(3)
+    @test issymmetric(R̃)
+    @test R̃ ≈ Σ̃ ./ (σ̃ * σ̃')                 # the target correlation matrix
+    @test aᶻ ≈ (a .- μ̃) ./ σ̃
+    @test bᶻ[1:2] ≈ (b[1:2] .- μ̃[1:2]) ./ σ̃[1:2]
+    @test bᶻ[3] == Inf                          # infinite ends stay infinite
+    @test standardise_box(s, a, b) == (aᶻ, bᶻ)
 
     # Round trip of a location and scale matrix.
     μ = [0.5, 0.0, -0.3]; Σ = [1.0 0.5 0.3; 0.5 1.0 0.2; 0.3 0.2 1.0]
-    μ₀, Σ₀ = standardise_params(s, μ, Σ)
-    @test μ₀ ≈ (μ .- μ̃) ./ σ̃
-    @test Σ₀ ≈ Diagonal(1 ./ σ̃) * Σ * Diagonal(1 ./ σ̃)
-    μ′, Σ′ = unstandardise_params(s, μ₀, Σ₀)
+    μᶻ, Σᶻ = standardise_params(s, μ, Σ)
+    @test μᶻ ≈ (μ .- μ̃) ./ σ̃
+    @test Σᶻ ≈ Diagonal(1 ./ σ̃) * Σ * Diagonal(1 ./ σ̃)
+    μ′, Σ′ = unstandardise_params(s, μᶻ, Σᶻ)
     @test μ′ ≈ μ && Σ′ ≈ Σ
     @test issymmetric(Σ′)
     # `nothing` passes through, for an optional user start.
@@ -43,12 +43,12 @@ end
     a = [-1.0, -2.0]; b = [2.0, Inf]
     d = TruncatedMvNormal(μ, Σ, a, b)
     μA, ΣA = collect(mean(d)), Matrix(cov(d))
-    s, _, _, a₀, b₀ = standardise(μA, ΣA, a, b)
-    μ₀, Σ₀ = standardise_params(s, μ, Σ)
-    d₀ = TruncatedMvNormal(μ₀, Σ₀, a₀, b₀)
+    s, _, _, aᶻ, bᶻ = standardise(μA, ΣA, a, b)
+    μᶻ, Σᶻ = standardise_params(s, μ, Σ)
+    dᶻ = TruncatedMvNormal(μᶻ, Σᶻ, aᶻ, bᶻ)
     # The standardised law's truncated moments are the standardised target.
-    @test mean(d₀) ≈ zeros(2) atol = 1e-4
-    @test Matrix(cov(d₀)) ≈ ΣA ./ (sqrt.(diag(ΣA)) * sqrt.(diag(ΣA))') atol = 1e-4
+    @test mean(dᶻ) ≈ zeros(2) atol = 1e-4
+    @test Matrix(cov(dᶻ)) ≈ ΣA ./ (sqrt.(diag(ΣA)) * sqrt.(diag(ΣA))') atol = 1e-4
 end
 
 @testset "fits are equivariant under shifts and rescalings of the axes" begin
@@ -66,10 +66,10 @@ end
     @test K \ Matrix(Σ2) / K ≈ Matrix(Σ1) atol = 1e-10
     @test i1.standardisation isa Standardisation
     # info.loss is the loss of the standardised problem.
-    s, μ̃₀, Σ̃₀, a₀, b₀ = standardise(μ̃, Σ̃, a, b)
-    μ₀, Σ₀ = standardise_params(s, μ1, Matrix(Σ1))
+    s, μ̃ᶻ, R̃, aᶻ, bᶻ = standardise(μ̃, Σ̃, a, b)
+    μᶻ, Σᶻ = standardise_params(s, μ1, Matrix(Σ1))
     set_kr_base_rng!(TruncatedDistributions.MersenneTwister(1))
-    L = vector_moment_loss(make_param_vec_from_μ_Σ(μ₀, Σ₀), a₀, b₀, μ̃₀, Σ̃₀)
+    L = vector_moment_loss(make_param_vec_from_μ_Σ(μᶻ, Σᶻ), aᶻ, bᶻ, μ̃ᶻ, R̃)
     @test L < 1e-7
 
     t1 = fit_mvt(5, μ̃, Σ̃, a, b; ftarget = 1e-6, seed = 1)

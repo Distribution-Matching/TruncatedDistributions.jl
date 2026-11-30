@@ -1,6 +1,6 @@
 # Direct gradients of the *true* loss
 #
-#   L(μ, Σ) = ½‖μA(μ,Σ) − μ̂‖²  +  ½‖ΣA(μ,Σ) − Σ̂‖²_F,
+#   L(μ, Σ) = ½‖μA(μ,Σ) − μ̃‖²  +  ½‖ΣA(μ,Σ) − Σ̃‖²_F,
 #
 # computed from primitive truncated moments via the chain rule, *without*
 # going through the surrogate L̃. The advantage of this approach is that
@@ -63,8 +63,8 @@ end
 # Returns (g_μ, g_V): the gradient of L with respect to μ (as a length-n
 # vector) and with respect to V (as an upper-triangular n×n matrix).
 function grad_true_loss(d::RecursiveMomentsBoxTruncatedMvNormal,
-                        μ̂::Vector{Float64},
-                        Σ̂::Matrix{Float64};
+                        μ̃::Vector{Float64},
+                        Σ̃::Matrix{Float64};
                         U::Union{Nothing, Matrix{Float64}} = nothing)
     n = length(d)
     Σ = Matrix(d.untruncated.Σ)
@@ -98,19 +98,19 @@ function grad_true_loss(d::RecursiveMomentsBoxTruncatedMvNormal,
     ∂ΣA_V = [(∂m2_V[i, j] ./ m0) .- (m2[i, j] / m0^2) .* ∂m0_V .-
               μA[j] .* ∂μA_V[i] .- μA[i] .* ∂μA_V[j] for i in 1:n, j in 1:n]
 
-    # finally chain into L = w1·½‖μA − μ̂‖² + w2·½‖ΣA − Σ̂‖²_F, with the
+    # finally chain into L = w1·½‖μA − μ̃‖² + w2·½‖ΣA − Σ̃‖²_F, with the
     # averaging weights w1 = 1/n, w2 = γ/n² (see `_mean_weight`, `_cov_weight`).
     w1 = _mean_weight(n)
     w2 = _cov_weight(n)
     g_μ = zeros(n)
     g_V = zeros(n, n)
     for i in 1:n
-        g_μ .+= w1 .* (μA[i] - μ̂[i]) .* ∂μA_μ[i]
-        g_V .+= w1 .* (μA[i] - μ̂[i]) .* ∂μA_V[i]
+        g_μ .+= w1 .* (μA[i] - μ̃[i]) .* ∂μA_μ[i]
+        g_V .+= w1 .* (μA[i] - μ̃[i]) .* ∂μA_V[i]
     end
     for i in 1:n, j in 1:n
-        g_μ .+= w2 .* (ΣA[i, j] - Σ̂[i, j]) .* ∂ΣA_μ[i, j]
-        g_V .+= w2 .* (ΣA[i, j] - Σ̂[i, j]) .* ∂ΣA_V[i, j]
+        g_μ .+= w2 .* (ΣA[i, j] - Σ̃[i, j]) .* ∂ΣA_μ[i, j]
+        g_V .+= w2 .* (ΣA[i, j] - Σ̃[i, j]) .* ∂ΣA_V[i, j]
     end
     return g_μ, g_V
 end
@@ -118,7 +118,7 @@ end
 # Convenience: gradient packed into a single param vector (matching the
 # layout of make_param_vec_from_μ_U, so with V in place of U).
 function vector_grad_true_loss(p::Vector{Float64}, a, b,
-                               μ̂::Vector{Float64}, Σ̂::Matrix{Float64})
+                               μ̃::Vector{Float64}, Σ̃::Matrix{Float64})
     n = n_from_param_size(length(p))
     μ, Σ = make_μ_Σ_from_param_vec(p)
     U = _U_from_param_vec(p)
@@ -126,7 +126,7 @@ function vector_grad_true_loss(p::Vector{Float64}, a, b,
     Σsym = 0.5 .* (Σ .+ Σ')
     Σsym .+= eps(Float64) * (tr(Σsym) + 1.0) * Matrix{Float64}(I, size(Σsym))
     d = RecursiveMomentsBoxTruncatedMvNormal(μ, PDMat(Σsym), a, b; max_moment_levels = 4)
-    g_μ, g_V = grad_true_loss(d, μ̂, Σ̂; U = U)
+    g_μ, g_V = grad_true_loss(d, μ̃, Σ̃; U = U)
     return _pack_μ_V(g_μ, g_V)
 end
 
@@ -154,9 +154,9 @@ _numerical_failure(e) = e isa Union{LinearAlgebra.PosDefException,
                                      DomainError, OverflowError}
 
 function vector_fg_true_loss(F, G, p::Vector{Float64}, a, b,
-                             μ̂::Vector{Float64}, Σ̂::Matrix{Float64})
+                             μ̃::Vector{Float64}, Σ̃::Matrix{Float64})
     try
-        return _vector_fg_true_loss(F, G, p, a, b, μ̂, Σ̂)
+        return _vector_fg_true_loss(F, G, p, a, b, μ̃, Σ̃)
     catch e
         _numerical_failure(e) || rethrow()
         return _guard_fg(F, G, Inf)
@@ -164,7 +164,7 @@ function vector_fg_true_loss(F, G, p::Vector{Float64}, a, b,
 end
 
 function _vector_fg_true_loss(F, G, p::Vector{Float64}, a, b,
-                              μ̂::Vector{Float64}, Σ̂::Matrix{Float64})
+                              μ̃::Vector{Float64}, Σ̃::Matrix{Float64})
     if !_param_vec_admissible(p)
         G !== nothing && fill!(G, 0.0)
         return F !== nothing ? _LOSS_PENALTY : nothing
@@ -177,9 +177,9 @@ function _vector_fg_true_loss(F, G, p::Vector{Float64}, a, b,
     Σsym .+= eps(Float64) * (tr(Σsym) + 1.0) * Matrix{Float64}(I, size(Σsym))
     d = RecursiveMomentsBoxTruncatedMvNormal(μ, PDMat(Σsym), a, b; max_moment_levels = 4)
 
-    L = moment_loss(d, μ̂, Σ̂)
+    L = moment_loss(d, μ̃, Σ̃)
     if G !== nothing
-        g_μ, g_V = grad_true_loss(d, μ̂, Σ̂; U = U)
+        g_μ, g_V = grad_true_loss(d, μ̃, Σ̃; U = U)
         G .= _pack_μ_V(g_μ, g_V)
     end
     return _guard_fg(F, G, L)
@@ -191,7 +191,7 @@ end
 # The state must have been constructed with `max_moment_levels >= 4`.
 function vector_fg_true_loss!(F, G, p::Vector{Float64},
                               state::BoxTruncatedMvNormalRecursiveMomentsState,
-                              μ̂::Vector{Float64}, Σ̂::Matrix{Float64})
+                              μ̃::Vector{Float64}, Σ̃::Matrix{Float64})
     if !_param_vec_admissible(p)
         G !== nothing && fill!(G, 0.0)
         return F !== nothing ? _LOSS_PENALTY : nothing
@@ -205,9 +205,9 @@ function vector_fg_true_loss!(F, G, p::Vector{Float64},
     update_distribution!(state, μ, PDMat(Σsym))
     d = outer_dist_from_state(state)
 
-    L = moment_loss(d, μ̂, Σ̂)
+    L = moment_loss(d, μ̃, Σ̃)
     if G !== nothing
-        g_μ, g_V = grad_true_loss(d, μ̂, Σ̂; U = U)
+        g_μ, g_V = grad_true_loss(d, μ̃, Σ̃; U = U)
         G .= _pack_μ_V(g_μ, g_V)
     end
     return _guard_fg(F, G, L)
