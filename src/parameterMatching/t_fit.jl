@@ -252,8 +252,11 @@ The solver is joint LBFGS over the packed `(μ, V)` vector (`UᵀU = Σ⁻¹`,
 `V` is `U` with the log of its diagonal)
 with the closed-form gradient of the paper: the truncated `t_ν` moments of
 order ≤ 2 and the truncated `t_{ν+2}(μ, νΣ/(ν+2))` moments of order ≤ 4,
-both from one Kan–Robotti-type recursion tree. The loss and the meaning of
-`gamma` are as in [`fit_mvnormal`](@ref). Unlike the Gaussian case, the
+both from one Kan–Robotti-type recursion tree. As in
+[`fit_mvnormal`](@ref), the fit solves the standardised problem (see
+[`standardise`](@ref)) and maps the solution back, and the loss,
+`info.loss`, `ftarget` and the meaning of `gamma` are those of the
+standardised problem. Unlike the Gaussian case, the
 matching equations are not likelihood equations here.
 
 On a box that is unbounded in some coordinate, `ν > 2` is required (the
@@ -302,8 +305,10 @@ function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
         ν > 2 || throw(ArgumentError(
             "moment matching a t_ν on an unbounded box needs ν > 2; got ν = $ν"))
     end
-    a_v = collect(Float64, a); b_v = collect(Float64, b)
-    μ̂_v = collect(Float64, μ̂); Σ̂_m = Matrix{Float64}(Σ̂)
+    # Solve the standardised problem and map the solution back; see
+    # `standardise` and `fit_mvnormal`.
+    stdz, μ̂_v, Σ̂_m, a_v, b_v = standardise(μ̂, Σ̂, a, b)
+    μ_init, Σ_init = standardise_params(stdz, μ_init, Σ_init)
 
     prev_gamma = set_loss_gamma!(gamma)
     prev_rng = seed === nothing ? nothing : set_kr_base_rng!(MersenneTwister(seed))
@@ -331,7 +336,8 @@ function fit_mvt(ν::Real, μ̂::AbstractVector, Σ̂::AbstractMatrix,
         info = (; method = :lbfgs, loss = res.minimum, time = t + t_ws,
                   iterations = res.iterations, converged = Optim.converged(res),
                   res = res)
-        return _warn_unmet((μ_fit, Symmetric(Σ_fit), info), ftarget)
+        return _unstandardise_result(stdz,
+                                     _warn_unmet((μ_fit, Symmetric(Σ_fit), info), ftarget))
     finally
         set_loss_gamma!(prev_gamma)
         prev_rng === nothing || set_kr_base_rng!(prev_rng)

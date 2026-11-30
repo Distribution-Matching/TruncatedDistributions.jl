@@ -222,7 +222,7 @@ parameters together with the fitting diagnostics:
 ```julia
 μ_fit, Σ_fit, info = fit_mvnormal(μ̂, Σ̂, a, b)
 @show info.method   # :lbfgs at this size; :bcd for n ≥ 9
-@show info.loss     # ½(1/n)‖μA − μ̂‖² + γ·½(1/n²)‖ΣA − Σ̂‖²_F
+@show info.loss     # the loss below, on the standardised problem
 @show info.time
 ```
 
@@ -235,6 +235,22 @@ the mean, in every dimension: the default `γ = 1` weights them equally,
 and `γ = 0.2` would weight the mean five times as heavily. `L < ftarget`
 bounds the RMS mean error by `√(2·ftarget)` and the RMS covariance error
 by `√(2·ftarget/γ)`.
+
+**Standardisation.** The fits first standardise the problem. With `σ̂` the
+target standard deviations, the change of variables `z = (x − μ̂) ./ σ̂`
+maps the box to a box and the target to `(0, R̂)`, with `R̂` the target
+correlation matrix. The fit solves that problem and maps the fitted
+`(μ, Σ)` back, so the result is in the original coordinates. The solution
+does not depend on this, but the loss does: `info.loss` and `ftarget` refer
+to the standardised problem, whose residuals are in units of target standard
+deviations (mean), relative errors of the target variances (diagonal of the
+covariance) and errors on the correlation scale (off-diagonal). With
+`γ = 1` the default `ftarget = 1e-4` therefore means a root-mean-square
+error of at most about 1.4% of a standard deviation in the mean and about
+0.014 on the correlation scale in the covariance, whatever the units of the
+problem. [`standardise`], [`standardise_params`] and
+[`unstandardise_params`] expose the same change of variables, for
+example to score a candidate `(μ, Σ)` by the loss the fit uses.
 
 Force a particular method:
 
@@ -318,6 +334,8 @@ correcting joint correlation structure.
 warm_start_diagonal(μ̂, Σ̂, a, b)   # per-axis univariate warm start; may throw InfeasibleMomentsError
 block_coord_descent(μ̂, Σ̂, a, b)   # underlying BCD (experimental); returns (μ, Σ, hist, picks)
 moment_loss(d, μ̂, Σ̂)              # γ-weighted scalar loss off the cached moments
+standardise(μ̂, Σ̂, a, b)           # (s, μ̂₀ = 0, R̂, a₀, b₀): the problem the fits solve
+standardise_params(s, μ, Σ)       # map (μ, Σ) to the standardised coordinates; unstandardise_params inverts
 set_loss_gamma!(1.0)              # set the covariance weight γ globally
 ```
 

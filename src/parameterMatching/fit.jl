@@ -8,18 +8,32 @@ algorithm-specific traces.
 
 # Notes
 
-The fit runs in the original `(μ, Σ)` coordinates with no global
-standardisation; the loss is the averaged Frobenius loss
-`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F`, so the covariance
+The fit first standardises the problem with [`standardise`](@ref): the
+change of variables `z = (x − μ̂) ./ σ̂`, with `σ̂` the target standard
+deviations, maps the box to a box and the target to `(0, R̂)`, with `R̂`
+the target correlation matrix. It solves that problem and maps the
+fitted `(μ, Σ)` back, so the returned parameters are in the original
+coordinates and are equivariant under shifts and rescalings of the axes.
+The loss, `info.loss` and `ftarget` all refer to the standardised
+problem, so a loss value means the same whatever the units: its mean
+residuals are in target standard deviations, and its covariance
+residuals are relative variance errors (diagonal) and errors on the
+correlation scale (off-diagonal). A user start `μ_init`, `Σ_init` is
+given in the original coordinates.
+
+The loss is the averaged Frobenius loss
+`L = ½·(1/n)‖μA − μ̂‖² + γ·½·(1/n²)‖ΣA − Σ̂‖²_F` of the standardised
+problem, so the covariance
 weight `gamma` (default 1) is exactly the per-entry weight of the
 covariance relative to the mean, in every dimension: `gamma = 1` weights
 them equally, `gamma < 1` favours the mean (0.2 ⇒ mean 5× the
 covariance), `gamma > 1` favours the covariance. `L < ftarget` bounds
 the RMS mean error by `√(2 ftarget)` and the RMS covariance error by
-`√(2 ftarget / gamma)`. The warm start fits each axis separately by
+`√(2 ftarget / gamma)`, on the standardised scale (so about 1.4% of a
+standard deviation for the default `ftarget = 1e-4`). The warm start
+fits each axis separately by
 `DistributionsFactories.truncated_locscale_params` and keeps the target
-correlations. For targets at very different scales, consider rescaling
-the inputs.
+correlations.
 
 Invalid targets (a mean outside the box, a covariance that is not
 symmetric positive definite, non-finite entries) throw an
@@ -84,7 +98,10 @@ full-dimension call.
 `(μ, Σ, info)`. The `info` NamedTuple has at least
 
 * `method`     - symbol actually used
-* `loss`       - final loss `½(1/n)‖μA − μ̂‖² + γ·½(1/n²)‖ΣA − Σ̂‖²_F`
+* `loss`       - final loss `½(1/n)‖μA − μ̂‖² + γ·½(1/n²)‖ΣA − Σ̂‖²_F` of
+                 the standardised problem
+* `standardisation` - the [`Standardisation`](@ref) used; method traces
+                 (`res`, `hist`, …) are in its coordinates
 * `time`       - wall-clock seconds
 * `iterations` - outer iterations consumed
 
@@ -135,10 +152,11 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
     chosen in (:lbfgs, :bcd) ||
         throw(ArgumentError("method must be :auto, :lbfgs, or :bcd; got $method"))
 
-    a_v = collect(Float64, a)
-    b_v = collect(Float64, b)
-    μ̂_v = collect(Float64, μ̂)
-    Σ̂_m = Matrix{Float64}(Σ̂)
+    # Solve the standardised problem (target (0, R̂) on the standardised
+    # box) and map the solution back at the end; see `standardise`. A user
+    # start is mapped to the standardised coordinates too.
+    stdz, μ̂_v, Σ̂_m, a_v, b_v = standardise(μ̂, Σ̂, a, b)
+    μ_init, Σ_init = standardise_params(stdz, μ_init, Σ_init)
 
     # Set the loss weight γ and (optionally) a seeded base-case RNG for the
     # duration of the fit, restoring the previous globals on exit so callers
@@ -163,17 +181,17 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
         _has_mass(μ0, Σ0, a_v, b_v) || _throw_no_mass()
 
         if chosen === :lbfgs
-            return _warn_unmet(_fit_mvnormal_lbfgs(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
+            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_lbfgs(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
                                        ftarget = ftarget,
                                        time_limit = time_limit,
                                        iterations = iterations === nothing ? 50 : iterations,
-                                       verbose = verbose), ftarget)
+                                       verbose = verbose), ftarget))
         else  # :bcd
             # Softmax draws use a separate seeded stream from the base-case
             # QMC (seed + 1) so both are reproducible and uncorrelated.
             bcd_rng = seed === nothing ? Random.default_rng() :
                       MersenneTwister(seed + 1)
-            return _warn_unmet(_fit_mvnormal_bcd(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
+            return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_bcd(μ̂_v, Σ̂_m, a_v, b_v, μ0, Σ0;
                                      ftarget = ftarget,
                                      iterations = iterations === nothing ? 30 : iterations,
                                      verbose = verbose,
@@ -185,7 +203,7 @@ function fit_mvnormal(μ̂::AbstractVector, Σ̂::AbstractMatrix,
                                      polish = bcd_polish,
                                      polish_iterations = bcd_polish_iterations,
                                      time_limit = time_limit,
-                                     rng = bcd_rng), ftarget)
+                                     rng = bcd_rng), ftarget))
         end
     finally
         set_loss_gamma!(prev_gamma)

@@ -87,6 +87,16 @@ set_loss_gamma!
 get_loss_gamma
 ```
 
+## Standardisation
+
+```@docs
+Standardisation
+standardise
+standardise_box
+standardise_params
+unstandardise_params
+```
+
 ## Moment matching — truncated multivariate t
 
 ```@docs

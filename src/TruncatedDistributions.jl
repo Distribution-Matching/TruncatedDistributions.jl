@@ -82,6 +82,13 @@ export
     fit_mvnormal,
     fit_mvt,
 
+    # standardisation of a moment-matching problem
+    Standardisation,
+    standardise,
+    standardise_box,
+    standardise_params,
+    unstandardise_params,
+
     # parameter fitting — lower-level building blocks
     warm_start_diagonal,
     warm_start_diagonal_t,
@@ -134,6 +141,7 @@ include("multivariate/mvt.jl")
 include("multivariate/examples.jl")
 include("parameterMatching/lossMultivariateFit.jl")
 include("parameterMatching/parameter_gradients_true_loss.jl")
+include("parameterMatching/standardise.jl")
 include("parameterMatching/warm_start.jl")
 include("parameterMatching/block_coord_descent.jl")
 include("parameterMatching/fit.jl")

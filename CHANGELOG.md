@@ -7,13 +7,30 @@ follows [Julia-style semantic versioning](https://pkgdocs.julialang.org/v1/compa
 
 ## [Unreleased]
 
-## [0.7.0] — 2026-11-25
+## [0.7.0] — 2026-11-30
 
 Versions 0.4.0 to 0.6.0 were not registered, so 0.7.0 is the first
 registered release since 0.3.0 and includes their changes, listed below.
 
 ### Added
 
+- **Standardised fits** (issue #7). `fit_mvnormal`, `fit_mvt` and `fit`
+  first standardise the problem by the change of variables
+  `z = (x − μ̂) ./ σ̂` (`σ̂` the target standard deviations), which maps the
+  box to a box and the target to `(0, R̂)` with `R̂` the target correlation
+  matrix, solve it, and map the fitted `(μ, Σ)` back. The returned
+  parameters are equivariant under shifts and rescalings of the axes.
+  **Breaking:** the loss, `info.loss` and `ftarget` now refer to the
+  standardised problem, so a loss value means the same in any units (with
+  `γ = 1`, `ftarget = 1e-4` is an RMS error of about 1.4% of a standard
+  deviation in the mean and about 0.014 on the correlation scale). Fits
+  of targets far from unit scale, previously dominated by their
+  largest-scale entries, are affected most; minimisers are unchanged.
+  `info` gains a `standardisation` field.
+- **`Standardisation`, `standardise`, `standardise_box`,
+  `standardise_params`, `unstandardise_params`** expose the change of
+  variables, for example to score a candidate `(μ, Σ)` by the loss the
+  fits use.
 - **`fit(TruncatedMvNormal, μ̂, Σ̂, a, b)` and `fit(TruncatedMvT, ν, μ̂, Σ̂, a, b)`**
   return the fitted distribution; `fit_mvnormal` and `fit_mvt` still
   return `(μ, Σ, info)` with diagnostics.

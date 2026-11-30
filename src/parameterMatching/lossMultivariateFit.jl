@@ -66,6 +66,10 @@ evaluated against the cached primitive moments of `d` (so much cheaper
 than going through `mean(d)` / `cov(d)`, which would re-integrate).
 Returns a large finite penalty if the cache indicates `m^{(0)} → 0`, so
 an LBFGS line search backs off rather than freezing at `L = Inf`.
+
+This is the loss of whatever problem it is given. The fits evaluate it on
+the standardised problem of [`standardise`](@ref); to reproduce their
+`info.loss`, pass the standardised `d`, target and box.
 """
 function moment_loss(dist::RecursiveMomentsBoxTruncatedMvNormal,
                      μ̂::AbstractVector{Float64},
@@ -95,7 +99,9 @@ end
 
 The moment-matching loss as a function of the packed `(μ, V)` parameter
 vector. Useful for finite-difference cross-checks and for callers that
-don't hold a reusable Kan and Robotti tree state. Allocates a fresh
+don't hold a reusable Kan and Robotti tree state. As for
+[`moment_loss`](@ref), the fits evaluate it on the standardised problem
+of [`standardise`](@ref). Allocates a fresh
 distribution per call; for inner-loop use prefer the workspace-aware
 `vector_fg_true_loss!` (advanced internals).
 """
