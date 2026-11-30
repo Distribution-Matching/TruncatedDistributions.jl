@@ -311,7 +311,11 @@ function fit_mvt(ν::Real, μ̃::AbstractVector, Σ̃::AbstractMatrix,
     μ_init, Σ_init = standardise_params(stdz, μ_init, Σ_init)
 
     prev_gamma = set_loss_gamma!(gamma)
-    prev_rng = seed === nothing ? nothing : set_kr_base_rng!(MersenneTwister(seed))
+    if Σ_init !== nothing
+        isposdef(Symmetric(0.5 .* (Matrix{Float64}(Σ_init) .+ Matrix{Float64}(Σ_init)'))) ||
+            throw(ArgumentError("Σ_init must be symmetric positive definite"))
+    end
+    prev_rng = seed === nothing ? nothing : set_kr_base_rng!(MersenneTwister(_seed_value(seed)))
     try
         from_ws = μ_init === nothing && Σ_init === nothing
         t_ws = @elapsed if μ_init === nothing || Σ_init === nothing
@@ -333,6 +337,7 @@ function fit_mvt(ν::Real, μ̃::AbstractVector, Σ̃::AbstractMatrix,
                              callback = s -> s.f_x < ftarget)
         t = @elapsed res = optimize(only_fg!(fg!), p0, LBFGS(), opts)
         μ_fit, _, Σ_fit = _unpack_μ_U_Σ(res.minimizer)
+        _warn_t_scale(Σ_fit)
         info = (; method = :lbfgs, loss = res.minimum, time = t + t_ws,
                   iterations = res.iterations, converged = Optim.converged(res),
                   res = res)
@@ -342,4 +347,21 @@ function fit_mvt(ν::Real, μ̃::AbstractVector, Σ̃::AbstractMatrix,
         set_loss_gamma!(prev_gamma)
         prev_rng === nothing || set_kr_base_rng!(prev_rng)
     end
+end
+
+# On the standardised scale a fitted t scale matrix with a very large
+# diagonal means L-BFGS has walked far out, typically towards an
+# unattainable target. There the t recursion multiplies small differences
+# of base-case integrals by the scale, so its moments, and the reported
+# loss, lose accuracy (at a scale of 1e4 a variance of 1/3 came out as
+# 0.67). Warn rather than report a possibly false success.
+const _T_SCALE_LIMIT = 1e3
+
+function _warn_t_scale(Σᶻ)
+    s = maximum(diag(Σᶻ))
+    s > _T_SCALE_LIMIT && @warn "The fitted Student-t scale matrix is very large on the " *
+        "standardised scale (largest diagonal entry $(s)). There the truncated " *
+        "moments of the recursion lose accuracy, so info.loss may be unreliable, " *
+        "and the target may be unattainable."
+    return nothing
 end

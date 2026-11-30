@@ -11,7 +11,7 @@ At each iteration we enumerate every candidate subset `S ⊂ {1,…,n}` whose
 size is in `block_sizes` (default `[1, 2, 3]`), score it by the
 *per-target* marginal residual
 
-    score(S) = moment_loss(k-dim truncN(μ_S, Σ_SS), μ̃_S, Σ̃_SS) / (k(k+3)/2) ,   k = |S|,
+    score(S) = moment_loss(k-dim truncN(μ_S, Σ_SS), μ̃_S, Σ̃_SS),   k = |S|,
 
 and pick a subset by the `selection` rule. We then run a short LBFGS
 sub-problem (explicit Kan–Robotti gradient) at size `k`, started from the
@@ -111,6 +111,8 @@ function block_coord_descent(μ̃::AbstractVector, Σ̃::AbstractMatrix,
             push!(pool, collect(S))
         end
     end
+    isempty(pool) && throw(ArgumentError(
+        "no block size in $(block_sizes) lies in 1:$n, so BCD has no blocks to fit"))
 
     hist  = Float64[]
     picks = Tuple{Int, Vector{Int}, Bool, Float64}[]
@@ -375,7 +377,8 @@ function _block_update_1d(μ0::Real, σ²0::Real,
         σ²_i = exp(p[2])
         d_i  = truncated(Normal(μ_i, sqrt(σ²_i)), ai, bi)
         m    = moments(d_i, 2)
-        return (m[1] - μ̃i)^2 + (m[2] - m[1]^2 - Σ̃ii)^2
+        # Same weighting as the acceptance test `_try_1d_loss`.
+        return _mean_weight(1) * (m[1] - μ̃i)^2 + _cov_weight(1) * (m[2] - m[1]^2 - Σ̃ii)^2
     end
     p0  = [Float64(μ0), log(max(σ²0, eps()))]
     res = optimize(f, p0, LBFGS(),

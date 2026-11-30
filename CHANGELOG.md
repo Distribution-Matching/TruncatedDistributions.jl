@@ -110,6 +110,22 @@ registered release since 0.3.0 and includes their changes, listed below.
   - The docstring now matches the kernels the tests validate (Normal,
     Laplace, Logistic, and Student-t) and notes that heavy tails need a
     smaller `epsilon`.
+- `fit_mvnormal` and `fit(TruncatedMvNormal, …)` threw for every
+  one-dimensional problem (the box-mass check called `mvnormcdf`, which
+  needs `n ≥ 2`).
+- `fit_mvt` could report a loss below the target on an unattainable
+  target: L-BFGS walks to huge scales, where the t recursion's moments
+  lose accuracy. It now warns when the fitted scale matrix exceeds `1e3`
+  on the standardised scale (fits of attainable targets stay below about
+  10).
+- `fit_mvt` throws an `ArgumentError` for a `Σ_init` that is not positive
+  definite, as `fit_mvnormal` does.
+- BCD with no block size in `1:n` returned the start with loss 0 and no
+  warning; it now throws an `ArgumentError`. Its one-dimensional block
+  updates use the γ-weighted loss they are accepted by.
+- Negative seeds and `seed = typemax(Int)` with `method = :bcd` threw on
+  Julia 1.10; seeds are now used modulo `2^64` (non-negative seeds give
+  the same streams as before).
 - **Docs deploy** uses `GITHUB_TOKEN` (deploy keys are disabled for the
   repository, so the SSH key was refused since June 2026).
 

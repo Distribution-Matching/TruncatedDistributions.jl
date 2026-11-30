@@ -162,7 +162,7 @@ function fit_mvnormal(μ̃::AbstractVector, Σ̃::AbstractMatrix,
     # duration of the fit, restoring the previous globals on exit so callers
     # are not surprised by lingering state.
     prev_gamma = set_loss_gamma!(gamma)
-    prev_rng = seed === nothing ? nothing : set_kr_base_rng!(MersenneTwister(seed))
+    prev_rng = seed === nothing ? nothing : set_kr_base_rng!(MersenneTwister(_seed_value(seed)))
     try
         # Warm-start unless caller supplied an initial point.
         from_ws = μ_init === nothing && Σ_init === nothing
@@ -190,7 +190,7 @@ function fit_mvnormal(μ̃::AbstractVector, Σ̃::AbstractMatrix,
             # Softmax draws use a separate seeded stream from the base-case
             # QMC (seed + 1) so both are reproducible and uncorrelated.
             bcd_rng = seed === nothing ? Random.default_rng() :
-                      MersenneTwister(seed + 1)
+                      MersenneTwister(_seed_value(seed) + 1)   # wraps, never overflows
             return _unstandardise_result(stdz, _warn_unmet(_fit_mvnormal_bcd(μ̃_v, Σ̃_m, a_v, b_v, μ0, Σ0;
                                      ftarget = ftarget,
                                      iterations = iterations === nothing ? 30 : iterations,
@@ -214,6 +214,11 @@ end
 # A target is a mean and covariance of some law on the box: the mean lies
 # strictly inside it and the covariance is symmetric positive definite.
 # Anything else is not a target (and would make the naive start invalid).
+# A seed as a non-negative machine word: MersenneTwister rejects negative
+# seeds on Julia 1.10, and seed + 1 must not overflow. Non-negative seeds
+# give the same stream as before.
+_seed_value(seed::Integer) = seed % UInt
+
 function _check_target(μ̃, Σ̃, a, b)
     all(isfinite, μ̃) && all(isfinite, Σ̃) ||
         throw(ArgumentError("the target mean and covariance must be finite"))
@@ -256,8 +261,13 @@ function _has_mass(μ, Σ, a, b)
     try
         Σs = Symmetric(0.5 .* (Σ .+ Σ'))
         isposdef(Σs) || return false
-        p = mvnormcdf(MvNormal(μ, Matrix(Σs)), a, b;
+        p = if length(μ) == 1       # mvnormcdf needs n ≥ 2
+            d1 = Normal(μ[1], sqrt(Σs[1, 1]))
+            cdf(d1, b[1]) - cdf(d1, a[1])
+        else
+            mvnormcdf(MvNormal(μ, Matrix(Σs)), a, b;
                       m = 10_000, rng = MersenneTwister(0))[1]
+        end
         return isfinite(p) && p >= eps(Float64)
     catch e
         _numerical_failure(e) || rethrow()

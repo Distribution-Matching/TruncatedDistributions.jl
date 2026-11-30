@@ -267,3 +267,30 @@ end
     @test_throws ArgumentError fit_mvnormal([0.2, -0.2], S, a, b;
                                             μ_init = [60.0, 60.0], Σ_init = S)
 end
+
+@testset "review fixes for 0.7.0" begin
+    # n = 1: the mass check no longer calls mvnormcdf, which needs n ≥ 2.
+    d1 = truncated(Normal(0.2, 0.8), -1.0, 1.0)
+    μ1, Σ1, i1 = fit_mvnormal([mean(d1)], fill(var(d1), 1, 1), [-1.0], [1.0]; seed = 1)
+    @test i1.loss < 1e-4
+    @test μ1[1] ≈ 0.2 atol = 1e-2
+    @test sqrt(Σ1[1, 1]) ≈ 0.8 atol = 1e-2
+
+    # BCD with no block size in 1:n is an error, not a silent "success".
+    @test_throws ArgumentError fit_mvnormal([0.3, 0.0], [0.2 0.15; 0.15 0.2], [-1.0, -1.0], [1.0, 1.0];
+                                            method = :bcd, bcd_block_sizes = [3])
+
+    # Negative and extreme seeds are accepted (MersenneTwister rejects
+    # negative seeds on Julia 1.10; seed + 1 must not overflow).
+    μ̃ = [0.1, -0.1]; Σ̃ = [0.3 0.05; 0.05 0.3]; a = [-1.0, -1.0]; b = [1.0, 1.0]
+    @test fit_mvnormal(μ̃, Σ̃, a, b; seed = -1)[3].loss < 1e-4
+    @test fit_mvnormal(μ̃, Σ̃, a, b; seed = typemax(Int), method = :bcd)[3] isa NamedTuple
+
+    # fit_mvt: a non-positive-definite user start is an ArgumentError.
+    @test_throws ArgumentError fit_mvt(5, μ̃, Σ̃, a, b; Σ_init = [1.0 2.0; 2.0 1.0])
+
+    # fit_mvt on an unattainable target (variance 0.5 > 1/3 on [-1, 1]) walks
+    # to huge scales, where the t recursion loses accuracy: it must warn.
+    @test_logs (:warn, r"very large") match_mode = :any fit_mvt(5.0, [0.0, 0.0], [0.5 0.0; 0.0 0.2],
+                                                                [-1.0, -1.0], [1.0, 1.0]; seed = 1)
+end
